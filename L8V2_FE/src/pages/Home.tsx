@@ -11,14 +11,13 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Users, ArrowRight, Info, ChevronDown, MapPin, Music2 } from 'lucide-react';
 import { type Event } from '../services/api';
-import { slugify } from '../utils/slugUtils';
 import UpcomingEvent from '../components/UpcomingEvent';
-import PreviousEventGallery from '../components/PreviousEventGallery';
 import SocialMediaSection from '../components/SocialMediaSection';
 import Hero3DLogo from '../components/Hero3DLogo';
+import HeroVideo from '../components/HeroVideo';
 import { useSEO } from '../hooks/useSEO';
 import { StructuredData, createOrganizationSchema, createWebSiteSchema } from '../components/StructuredData';
-import { useStats, useUpcomingEvents } from '../hooks/useApi';
+import { useUpcomingEvents } from '../hooks/useApi';
 import { BOOKING_ENABLED } from '../config/features';
 
 // ─── Scroll-triggered fade-up wrapper ────────────────────────────────────────
@@ -71,31 +70,6 @@ const staggerItem = {
     y: 0,
     transition: { duration: 0.65, ease: [0.16, 1, 0.3, 1] },
   },
-};
-
-// ─── Animated counter ─────────────────────────────────────────────────────────
-const Counter: React.FC<{ to: number; suffix?: string }> = ({ to, suffix = '' }) => {
-  const ref = useRef<HTMLSpanElement>(null);
-  const isInView = useInView(ref, { once: true });
-
-  useEffect(() => {
-    if (!isInView || !ref.current) return;
-    const el = ref.current;
-    let startTs: number | null = null;
-    const duration = 1800;
-    let rafId: number;
-    const tick = (ts: number) => {
-      if (!startTs) startTs = ts;
-      const progress = Math.min((ts - startTs) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      el.textContent = String(Math.floor(to * eased)) + suffix;
-      if (progress < 1) rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [isInView, to, suffix]);
-
-  return <span ref={ref}>0{suffix}</span>;
 };
 
 // ─── Infinite horizontal marquee ──────────────────────────────────────────────
@@ -188,10 +162,6 @@ const HeroEventWidget: React.FC<{ event: Event; scrollOpacity: MotionValue<numbe
   }, [event.date]);
 
   const artists   = event.eventArtists ?? [];
-  const _soldPct  = event.totalTickets > 0
-    ? Math.min((event.soldTickets / event.totalTickets) * 100, 100)
-    : 0;
-  const _remaining = event.totalTickets - event.soldTickets;
   const isToday   = daysUntil === 0;
 
   return (
@@ -209,7 +179,7 @@ const HeroEventWidget: React.FC<{ event: Event; scrollOpacity: MotionValue<numbe
         <motion.div
           whileHover={{ scale: 1.03, y: -4 }}
           whileTap={{ scale: 0.97 }}
-          onClick={() => navigate(`/events/${slugify(event.title)}`)}
+          onClick={() => navigate('/events')}
           className="cursor-pointer w-72 sm:w-80 rounded-2xl border border-l8-blue/20
             bg-black/50 shadow-2xl shadow-black/50 overflow-hidden"
         >
@@ -313,14 +283,6 @@ const HeroEventWidget: React.FC<{ event: Event; scrollOpacity: MotionValue<numbe
 const PinnedShowcase: React.FC = () => {
   const navigate = useNavigate();
   const sectionRef = useRef<HTMLDivElement>(null);
-  const { data: stats } = useStats();
-
-  const eventCount        = stats?.eventCount        ?? 0;
-  const artistCount       = stats?.bookableArtistCount ?? 0;
-  const genreCount        = stats?.genreCount        ?? 0;
-  const venueCount        = stats?.venueCount        ?? 0;
-  const totalEventArtists = stats?.totalEventArtists ?? 0;
-
   const { scrollYProgress } = useScroll({
     target: sectionRef,
     offset: ['start start', 'end end'],
@@ -330,55 +292,43 @@ const PinnedShowcase: React.FC = () => {
   const collageRef = useRef<HTMLDivElement>(null);
 
   // ── Slide opacity & y (each slide enters from below, exits upward) ───────────
-  // Slide 1: active 0 → 0.33
-  const s1Opacity = useTransform(scrollYProgress, [0, 0.07, 0.26, 0.33], [0, 1, 1, 0]);
-  const s1Y       = useTransform(scrollYProgress, [0, 0.07, 0.26, 0.33], [28, 0, 0, -28]);
+  // Slide 1: active 0 → 0.5
+  const s1Opacity = useTransform(scrollYProgress, [0, 0.1, 0.4, 0.5], [0, 1, 1, 0]);
+  const s1Y       = useTransform(scrollYProgress, [0, 0.1, 0.4, 0.5], [28, 0, 0, -28]);
 
-  // Slide 2: active 0.33 → 0.66
-  const s2Opacity = useTransform(scrollYProgress, [0.26, 0.33, 0.59, 0.66], [0, 1, 1, 0]);
-  const s2Y       = useTransform(scrollYProgress, [0.26, 0.33, 0.59, 0.66], [28, 0, 0, -28]);
-
-  // Slide 3: active 0.66 → 1.0
-  const s3Opacity = useTransform(scrollYProgress, [0.59, 0.66, 0.93, 1.0], [0, 1, 1, 0]);
-  const s3Y       = useTransform(scrollYProgress, [0.59, 0.66, 0.93, 1.0], [28, 0, 0, -28]);
+  // Slide 2: active 0.5 → 1.0
+  const s2Opacity = useTransform(scrollYProgress, [0.4, 0.5, 0.9, 1.0], [0, 1, 1, 0]);
+  const s2Y       = useTransform(scrollYProgress, [0.4, 0.5, 0.9, 1.0], [28, 0, 0, -28]);
 
   // ── Progress dot opacities ────────────────────────────────────────────────────
-  const dot1Op = useTransform(scrollYProgress, [0, 0.30, 0.33], [1, 1, 0.2]);
-  const dot2Op = useTransform(scrollYProgress, [0.30, 0.33, 0.63, 0.66], [0.2, 1, 1, 0.2]);
-  const dot3Op = useTransform(scrollYProgress, [0.63, 0.66, 1], [0.2, 1, 1]);
+  const dot1Op = useTransform(scrollYProgress, [0, 0.45, 0.5], [1, 1, 0.2]);
+  const dot2Op = useTransform(scrollYProgress, [0.45, 0.5, 1], [0.2, 1, 1]);
 
   // ── Background glow per slide ─────────────────────────────────────────────────
-  const bg1Op = useTransform(scrollYProgress, [0, 0.26, 0.33], [1, 1, 0]);
-  const bg2Op = useTransform(scrollYProgress, [0.26, 0.33, 0.59, 0.66], [0, 1, 1, 0]);
-  const bg3Op = useTransform(scrollYProgress, [0.59, 0.66, 1], [0, 1, 1]);
+  const bg1Op = useTransform(scrollYProgress, [0, 0.4, 0.5], [1, 1, 0]);
+  const bg2Op = useTransform(scrollYProgress, [0.4, 0.5, 1], [0, 1, 1]);
 
   // ── Pointer events: disable invisible slides so they don't eat clicks ────────
   const s1Ptr = useTransform(s1Opacity, (v: number) => v > 0.05 ? 'auto' : 'none');
   const s2Ptr = useTransform(s2Opacity, (v: number) => v > 0.05 ? 'auto' : 'none');
-  const s3Ptr = useTransform(s3Opacity, (v: number) => v > 0.05 ? 'auto' : 'none');
 
   // ── Per-photo stagger y — derived from container y (multiply, no new scrollYProgress subscription) ─
   const s1p2Y = useTransform(s1Y, (v: number) => v * 1.5);
   const s1p3Y = useTransform(s1Y, (v: number) => v * 2.0);
-  const s2p2Y = useTransform(s2Y, (v: number) => v * 1.5);
-  const s2p3Y = useTransform(s2Y, (v: number) => v * 2.0);
 
   // ── Per-slide scale — derived from opacity (0 opacity = 0.88 scale, fully visible = 1.0) ─────────
   const s1Scale = useTransform(s1Opacity, (v: number) => 0.88 + v * 0.12);
   const s2Scale = useTransform(s2Opacity, (v: number) => 0.88 + v * 0.12);
-  const s3Scale = useTransform(s3Opacity, (v: number) => 0.88 + v * 0.12);
 
   // ── Lazy-mount photos: only render a slide's photos when that slide is visible ─
-  // This cuts active GPU compositing layers from 9 → 3 (or 6 during cross-fade)
+  // This keeps active GPU compositing layers to one slide's photos (two during cross-fade)
   const [s1Active, setS1Active] = useState(() => s1Opacity.get() > 0.01);
   const [s2Active, setS2Active] = useState(() => s2Opacity.get() > 0.01);
-  const [s3Active, setS3Active] = useState(() => s3Opacity.get() > 0.01);
   useMotionValueEvent(s1Opacity, 'change', (v) => setS1Active(v > 0.01));
   useMotionValueEvent(s2Opacity, 'change', (v) => setS2Active(v > 0.01));
-  useMotionValueEvent(s3Opacity, 'change', (v) => setS3Active(v > 0.01));
 
   return (
-    <div ref={sectionRef} className="relative h-[400vh]">
+    <div ref={sectionRef} className="relative h-[300vh]">
       <div className="sticky top-0 h-screen flex items-center overflow-hidden" style={{ willChange: 'transform' }}>
 
         {/* Per-slide background glows */}
@@ -386,8 +336,6 @@ const PinnedShowcase: React.FC = () => {
           <motion.div className="absolute inset-0" style={{ opacity: bg1Op,
             background: 'radial-gradient(ellipse 55% 65% at 68% 50%, rgba(0,192,255,0.07) 0%, transparent 68%)' }} />
           <motion.div className="absolute inset-0" style={{ opacity: bg2Op,
-            background: 'radial-gradient(ellipse 55% 65% at 68% 50%, rgba(249,223,199,0.055) 0%, transparent 68%)' }} />
-          <motion.div className="absolute inset-0" style={{ opacity: bg3Op,
             background: 'radial-gradient(ellipse 55% 65% at 68% 50%, rgba(51,204,255,0.07) 0%, transparent 68%)' }} />
         </div>
 
@@ -422,38 +370,11 @@ const PinnedShowcase: React.FC = () => {
                 </motion.button>
               </motion.div>
 
-              {/* Slide 2 — Booking */}
+              {/* Slide 2 — Om Os */}
               <motion.div style={{ opacity: s2Opacity, y: s2Y, pointerEvents: s2Ptr }}
                 className="absolute inset-0 flex flex-col justify-center">
                 <p className="text-white/30 text-[10px] tracking-[0.45em] uppercase mb-4">
-                  02 — Booking
-                </p>
-                <h2 className="text-4xl sm:text-5xl md:text-6xl font-bold text-white leading-[1.05] mb-4">
-                  Find Din<br />
-                  <span className="text-l8-beige">Næste Artist</span>
-                </h2>
-                <p className="text-white/50 text-sm sm:text-base leading-relaxed max-w-sm mb-6">
-                  Book spirrende danske artister til dit næste event. Vi forbinder dig direkte med vækstlagets stemmer.
-                </p>
-                {BOOKING_ENABLED && (
-                  <motion.button
-                    onClick={() => navigate('/booking')}
-                    whileHover={{ x: 4 }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                    className="inline-flex items-center gap-2 self-start px-5 py-2.5 rounded-full
-                      border border-l8-beige/30 bg-l8-beige/10 text-l8-beige text-sm
-                      hover:bg-l8-beige/20 transition-colors"
-                  >
-                    Book Kunstnere <ArrowRight className="w-3.5 h-3.5" />
-                  </motion.button>
-                )}
-              </motion.div>
-
-              {/* Slide 3 — Om Os */}
-              <motion.div style={{ opacity: s3Opacity, y: s3Y, pointerEvents: s3Ptr }}
-                className="absolute inset-0 flex flex-col justify-center">
-                <p className="text-white/30 text-[10px] tracking-[0.45em] uppercase mb-4">
-                  03 — Om Os
+                  02 — Om Os
                 </p>
                 <h2 className="text-4xl sm:text-5xl md:text-6xl font-bold text-white leading-[1.05] mb-4">
                   Hvem<br />
@@ -491,15 +412,7 @@ const PinnedShowcase: React.FC = () => {
                   {
                     slideOpacity: s2Opacity, slidePtr: s2Ptr, slideScale: s2Scale, slideActive: s2Active,
                     photos: [
-                      { src: '/images/02_image1.jpg', pos: { top: '8%',    left: '4%',  width: '58%' }, rotate: -5, z: 1, yMV: s2Y   },
-                      { src: '/images/02_image2.jpg', pos: { top: '0%',    right: '0%', width: '40%' }, rotate:  9, z: 2, yMV: s2p2Y },
-                      { src: '/images/02_image3.jpg', pos: { bottom: '2%', left: '16%', width: '52%' }, rotate: -3, z: 3, yMV: s2p3Y },
-                    ],
-                  },
-                  {
-                    slideOpacity: s3Opacity, slidePtr: s3Ptr, slideScale: s3Scale, slideActive: s3Active,
-                    photos: [
-                      { src: '/images/03_image1.jpg', pos: { top: '10%', left: '10%', width: '80%' }, rotate: -3, z: 1, yMV: s3Y },
+                      { src: '/images/03_image1.jpg', pos: { top: '10%', left: '10%', width: '80%' }, rotate: -3, z: 1, yMV: s2Y },
                     ],
                   },
                 ] as {
@@ -536,62 +449,10 @@ const PinnedShowcase: React.FC = () => {
             </div>
           </div>
 
-          {/* ── Stats — cross-fade per slide ─────────────────────────────── */}
-          <div className="relative mt-8 pt-7 border-t border-white/[0.06] h-28 sm:h-14">
-            {([
-              {
-                opacity: s1Opacity,
-                color: 'text-l8-blue',
-                stats: [
-                  { value: eventCount,       suffix: '+', label: 'Events Afholdt'  },
-                  { value: totalEventArtists, suffix: '',  label: 'Optrædenere'     },
-                  { value: venueCount,        suffix: '',  label: 'Spillesteder'    },
-                  { value: 1000,              suffix: '+', label: 'Gæster Samlet'   },
-                ],
-              },
-              {
-                opacity: s2Opacity,
-                color: 'text-l8-beige',
-                stats: [
-                  { value: artistCount, suffix: '',   label: 'Bookbare Kunstnere' },
-                  { value: genreCount,  suffix: '',   label: 'Genrer'             },
-                  { value: eventCount,  suffix: '+',  label: 'Events Booket'      },
-                  { value: 24,          suffix: '/7', label: 'Support'            },
-                ],
-              },
-              {
-                opacity: s3Opacity,
-                color: 'text-l8-blue-light',
-                stats: [
-                  { value: 4,          suffix: '',  label: 'Team Medlemmer' },
-                  { value: 2,          suffix: '+', label: 'Års Erfaring'   },
-                  { value: 1000,       suffix: '+', label: 'Glade Gæster'   },
-                  { value: eventCount, suffix: '+', label: 'Begivenheder'   },
-                ],
-              },
-            ]).map(({ opacity, color, stats }) => (
-              <motion.div
-                key={color}
-                style={{ opacity }}
-                className="absolute inset-0 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-3 text-center"
-              >
-                {stats.map(({ value, suffix, label }) => (
-                  <div key={label}>
-                    <div className={`text-2xl sm:text-3xl font-bold ${color}`}>
-                      <Counter to={value} suffix={suffix} />
-                    </div>
-                    <p className="text-white/35 text-[9px] tracking-[0.28em] uppercase mt-0.5">{label}</p>
-                  </div>
-                ))}
-              </motion.div>
-            ))}
-          </div>
-
           {/* ── Slide progress indicators ─────────────────────────────────── */}
-          <div className="flex items-center justify-center gap-4 mt-6">
+          <div className="flex items-center justify-center gap-4 mt-10">
             <motion.div style={{ opacity: dot1Op }} className="w-8 h-0.5 rounded-full bg-l8-blue" />
             <motion.div style={{ opacity: dot2Op }} className="w-8 h-0.5 rounded-full bg-l8-blue" />
-            <motion.div style={{ opacity: dot3Op }} className="w-8 h-0.5 rounded-full bg-l8-blue" />
           </div>
         </div>
 
@@ -662,6 +523,9 @@ const Home: React.FC = () => {
         ref={heroRef}
         className="relative h-screen flex flex-col items-center justify-center overflow-hidden"
       >
+        {/* Background video, darkened so the logo and text stay readable */}
+        <HeroVideo />
+
         {/* Ambient orbs with independent parallax */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden" style={{ contain: 'layout style' }}>
           <motion.div className="absolute inset-0" style={{ y: orb1Y }}>
@@ -700,7 +564,7 @@ const Home: React.FC = () => {
             <motion.span className="w-1.5 h-1.5 rounded-full bg-l8-blue"
               animate={{ opacity: [1, 0.25, 1] }}
               transition={{ duration: 2, repeat: Infinity }} />
-            Events Platform
+            L8 siden 2023
           </motion.div>
 
           {/* Logo — interactive 3D on desktop, flat webp everywhere else */}
@@ -790,14 +654,6 @@ const Home: React.FC = () => {
       </FadeUp>
 
       {/* ═══════════════════════════════════════════════════════════════════ */}
-      {/*  PREVIOUS EVENT GALLERY                                             */}
-      {/* ═══════════════════════════════════════════════════════════════════ */}
-      <Divider />
-      <FadeUp delay={0.05}>
-        <PreviousEventGallery />
-      </FadeUp>
-
-      {/* ═══════════════════════════════════════════════════════════════════ */}
       {/*  NAVIGATION CARDS                                                   */}
       {/* ═══════════════════════════════════════════════════════════════════ */}
       <section className="py-28 px-4">
@@ -826,7 +682,7 @@ const Home: React.FC = () => {
                 accentColor: 'text-l8-blue',   borderColor: 'border-l8-blue/15',
                 glowShadow: '0 8px 40px rgba(0,192,255,0.12)',
                 title: 'Begivenheder',
-                desc:  'Opdag vores kommende begivenheder eller se highlights fra tidligere events.',
+                desc:  'Se hvad der er på vej. Vores kommende events, direkte fra Instagram.',
                 cta:   'Udforsk Begivenheder',
                 route: '/events',
               },

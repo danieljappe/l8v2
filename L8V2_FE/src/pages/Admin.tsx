@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import '../admin.css';
 import AdminLayout from '../components/admin/AdminLayout';
 import DashboardOverview from '../components/admin/DashboardOverview';
 import EventsList from '../components/admin/EventsList';
 import ArtistsList from '../components/admin/ArtistsList';
 import VenuesList from '../components/admin/VenuesList';
+import InstagramPostsList from '../components/admin/InstagramPostsList';
 import GalleryList from '../components/admin/GalleryList';
 import MessagesList from '../components/admin/MessagesList';
 import AccountSettings from '../components/admin/AccountSettings';
@@ -12,7 +13,7 @@ import UsersList from '../components/admin/UsersList';
 import AuditLogsList from '../components/admin/AuditLogsList';
 import { useAuth } from '../hooks/useAuth';
 import type { AdminSection, Event, Artist, Venue, GalleryItem, Message } from '../types/admin';
-import type { Event as ApiEvent, Artist as ApiArtist, Venue as ApiVenue, ContactMessage as ApiContactMessage } from '../services/api';
+import type { Event as ApiEvent, Artist as ApiArtist, Venue as ApiVenue, ContactMessage as ApiContactMessage, GalleryImage as ApiGalleryImage } from '../services/api';
 import { apiService } from '../services/api';
 import { constructFullUrl } from '../utils/imageUtils';
 import ConstraintErrorModal from '../components/admin/ConstraintErrorModal';
@@ -82,6 +83,7 @@ function mapAdminEventToApiEvent(event: Partial<Event>, venues?: Venue[]): Parti
     totalTickets: Number(event.capacity) || 0,
     imageUrl: event.image,
     billettoURL: event.billettoURL,
+    isActive: event.isActive ?? true,
     // Only allow valid status values
     status: ['upcoming', 'ongoing', 'completed', 'cancelled'].includes(event.status || '') ? event.status : 'upcoming',
   };
@@ -146,7 +148,7 @@ function mapApiVenueToAdminVenue(apiVenue: ApiVenue): Venue {
   };
 }
 
-function mapApiGalleryToAdminGallery(apiGallery: Record<string, unknown>): GalleryItem {
+function mapApiGalleryToAdminGallery(apiGallery: ApiGalleryImage): GalleryItem {
   return {
     id: apiGallery.id,
     filename: apiGallery.filename || '',
@@ -157,9 +159,9 @@ function mapApiGalleryToAdminGallery(apiGallery: Record<string, unknown>): Galle
     caption: apiGallery.caption || '',
     eventId: apiGallery.eventId || '',
     photographer: apiGallery.photographer || '',
-    tags: apiGallery.tags || [],
-    category: apiGallery.category || 'event',
-    orderIndex: apiGallery.orderIndex || 0,
+    tags: apiGallery.tags ?? [],
+    category: apiGallery.category || 'other',
+    orderIndex: apiGallery.orderIndex ?? 0,
     isPublished: apiGallery.isPublished || false,
     createdAt: apiGallery.createdAt,
     updatedAt: apiGallery.updatedAt || apiGallery.createdAt,
@@ -191,6 +193,15 @@ function mapApiContactMessageToAdminMessage(apiMessage: ApiContactMessage): Mess
 export default function Admin() {
   const { logout, user } = useAuth();
   const [activeSection, setActiveSection] = useState<AdminSection>('dashboard');
+  // Errors from save/delete calls, shown as a toast instead of a blocking alert().
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showError = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 5000);
+  }, []);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
   // Events: use backend
   const [events, setEvents] = useState<Event[]>([]);
   const [_eventsLoading, setEventsLoading] = useState(false);
@@ -253,9 +264,9 @@ export default function Admin() {
     const fetchGallery = async () => {
       setGalleryLoading(true);
       setGalleryError(null);
-      const res = await apiService.getGalleryImages();
+      const res = await apiService.getAllGalleryImagesForAdmin();
       if (res.data) {
-        setGallery((res.data as Record<string, unknown>[]).map(mapApiGalleryToAdminGallery));
+        setGallery(res.data.map(mapApiGalleryToAdminGallery));
       } else {
         setGalleryError(res.error || 'Failed to fetch gallery images');
       }
@@ -283,7 +294,7 @@ export default function Admin() {
   const handleAddEvent = async (eventData: Omit<Event, 'id' | 'createdAt'>) => {
     const res = await apiService.createEvent(mapAdminEventToApiEvent(eventData, venues));
     if (!res.data) {
-      alert(res.error || 'Failed to create event');
+      showError(res.error || 'Failed to create event');
       return;
     }
     const newEventId = res.data.id;
@@ -303,7 +314,7 @@ export default function Admin() {
     if (res.data) {
       setEvents((prev) => prev.map(event => event.id === updatedEvent.id ? mapApiEventToAdminEvent(res.data!) : event));
     } else {
-      alert(res.error || 'Failed to update event');
+      showError(res.error || 'Failed to update event');
     }
   };
 
@@ -312,7 +323,7 @@ export default function Admin() {
     if (!res.error) {
       setEvents((prev) => prev.filter(event => event.id !== id));
     } else {
-      alert(res.error || 'Failed to delete event');
+      showError(res.error || 'Failed to delete event');
     }
   };
 
@@ -322,7 +333,7 @@ export default function Admin() {
     if (res.data) {
       setArtists((prev) => [...prev, mapApiArtistToAdminArtist(res.data!)]);
     } else {
-      alert(res.error || 'Failed to create artist');
+      showError(res.error || 'Failed to create artist');
     }
   };
 
@@ -331,7 +342,7 @@ export default function Admin() {
     if (res.data) {
       setArtists((prev) => prev.map(artist => artist.id === updatedArtist.id ? mapApiArtistToAdminArtist(res.data!) : artist));
     } else {
-      alert(res.error || 'Failed to update artist');
+      showError(res.error || 'Failed to update artist');
     }
   };
 
@@ -340,7 +351,7 @@ export default function Admin() {
     if (!res.error) {
       setArtists((prev) => prev.filter(artist => artist.id !== id));
     } else {
-      alert(res.error || 'Failed to delete artist');
+      showError(res.error || 'Failed to delete artist');
     }
   };
 
@@ -397,7 +408,7 @@ export default function Admin() {
     if (res.data) {
       setVenues((prev) => [...prev, mapApiVenueToAdminVenue(res.data!)]);
     } else {
-      alert(res.error || 'Failed to create venue');
+      showError(res.error || 'Failed to create venue');
     }
   };
 
@@ -407,7 +418,7 @@ export default function Admin() {
     if (res.data) {
       setVenues((prev) => prev.map(venue => venue.id === updatedVenue.id ? mapApiVenueToAdminVenue(res.data!) : venue));
     } else {
-      alert(res.error || 'Failed to update venue');
+      showError(res.error || 'Failed to update venue');
     }
   };
 
@@ -416,37 +427,48 @@ export default function Admin() {
     if (!res.error) {
       setVenues(venues.filter(venue => venue.id !== id));
     } else {
-      alert(res.error || 'Failed to delete venue');
+      showError(res.error || 'Failed to delete venue');
     }
   };
 
   // Gallery handlers
-  const handleAddGallery = async (galleryData: Omit<GalleryItem, 'id' | 'createdAt'>) => {
-    // Convert admin GalleryItem to API GalleryImage format
-    const apiGalleryData = {
-      ...galleryData,
-      eventId: galleryData.eventId || undefined,
-    };
-    const res = await apiService.createGalleryImage(apiGalleryData);
-    if (res.data) {
-      setGallery((prev) => [...prev, mapApiGalleryToAdminGallery(res.data)]);
-    } else {
-      alert(res.error || 'Failed to create gallery image');
+  /** Upload files one at a time (keeps request size and the upload rate limit in check). */
+  const handleUploadGallery = async (
+    files: File[],
+    options: { caption?: string; isPublished: boolean },
+    onProgress?: (done: number) => void,
+  ): Promise<number> => {
+    let uploaded = 0;
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const res = await apiService.uploadGalleryImage(file, {
+          description: options.caption,
+          isPublished: options.isPublished,
+        });
+        setGallery((prev) => [mapApiGalleryToAdminGallery(res.galleryImage), ...prev]);
+        uploaded++;
+      } catch (err) {
+        failed.push(`${file.name}: ${(err as Error).message}`);
+      }
+      onProgress?.(uploaded + failed.length);
     }
+    if (failed.length) showError(`${failed.length} upload${failed.length > 1 ? 's' : ''} failed — ${failed[0]}`);
+    return uploaded;
   };
 
+  // Only the fields the gallery form edits. Sending the whole item back would
+  // also write the display URLs (made absolute by constructFullUrl) to the DB.
   const handleUpdateGallery = async (updatedItem: GalleryItem) => {
-    const { id, ...galleryData } = updatedItem;
-    // Convert admin GalleryItem to API GalleryImage format
-    const apiGalleryData = {
-      ...galleryData,
-      eventId: galleryData.eventId || undefined,
-    };
-    const res = await apiService.updateGalleryImage(id, apiGalleryData);
-    if (res.data) {
-      setGallery((prev) => prev.map(item => item.id === updatedItem.id ? mapApiGalleryToAdminGallery(res.data) : item));
+    const res = await apiService.updateGalleryImage(updatedItem.id, {
+      caption: updatedItem.caption,
+      isPublished: updatedItem.isPublished,
+    });
+    const saved = res.data;
+    if (saved) {
+      setGallery((prev) => prev.map(item => item.id === updatedItem.id ? mapApiGalleryToAdminGallery(saved) : item));
     } else {
-      alert(res.error || 'Failed to update gallery image');
+      showError(res.error || 'Failed to update gallery image');
     }
   };
 
@@ -455,7 +477,7 @@ export default function Admin() {
     if (!res.error) {
       setGallery((prev) => prev.filter(item => item.id !== id));
     } else {
-      alert(res.error || 'Failed to delete gallery image');
+      showError(res.error || 'Failed to delete gallery image');
     }
   };
 
@@ -474,7 +496,7 @@ export default function Admin() {
         msg.id === id ? mapApiContactMessageToAdminMessage(res.data!) : msg
       ));
     } else {
-      alert(res.error || 'Failed to mark message as read');
+      showError(res.error || 'Failed to mark message as read');
     }
   };
 
@@ -488,7 +510,7 @@ export default function Admin() {
     if (!res.error) {
       setMessages(messages.filter(message => message.id !== id));
     } else {
-      alert(res.error || 'Failed to delete message');
+      showError(res.error || 'Failed to delete message');
     }
   };
 
@@ -553,11 +575,13 @@ export default function Admin() {
         return (
           <GalleryList
             gallery={gallery}
-            onAddGallery={handleAddGallery}
+            onUploadGallery={handleUploadGallery}
             onUpdateGallery={handleUpdateGallery}
             onDeleteGallery={handleDeleteGallery}
           />
         );
+      case 'instagram':
+        return <InstagramPostsList />;
       case 'messages':
         return (
           <MessagesList
@@ -589,6 +613,7 @@ export default function Admin() {
         user={user}
       >
         {renderContent()}
+        <div className={`a-toast${toast ? ' is-on' : ''}`} role="alert" aria-live="assertive">{toast}</div>
       </AdminLayout>
 
       {constraintError && (

@@ -129,7 +129,6 @@ export default function VenuesList({ venues, onAddVenue, onUpdateVenue, onDelete
           <div className="a-venue-grid">
             {filtered.map(v => {
               const pinColor = colorFromName(v.name);
-              const evCount = 0; // would need events passed in
               return (
                 <div key={v.id} className="a-venue-card" onClick={() => setEditing(v)}>
                   <div className="a-venue-map">
@@ -141,15 +140,9 @@ export default function VenuesList({ venues, onAddVenue, onUpdateVenue, onDelete
                       <IcPin />
                       {v.address}{v.city ? `, ${v.city}` : ''}
                     </div>
-                    {v.description && (
-                      <p style={{ fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.5, margin: '6px 0 0', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{v.description}</p>
-                    )}
                   </div>
                   <div className="a-venue-foot">
-                    <span className="stat">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><rect x={3} y={5} width={18} height={16} rx={2}/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-                      <span className="num">{evCount}</span> events
-                    </span>
+                    <span />
                     <div style={{ display: 'flex', gap: 3 }} onClick={e => e.stopPropagation()}>
                       <button className="a-btn a-btn-ghost a-btn-icon a-btn-sm" onClick={() => setEditing(v)}><IcEdit /></button>
                       <button className="a-btn a-btn-ghost a-btn-icon a-btn-sm a-btn-danger" onClick={() => setConfirmDel(v)}><IcTrash /></button>
@@ -174,7 +167,6 @@ export default function VenuesList({ venues, onAddVenue, onUpdateVenue, onDelete
                   <div style={{ minWidth: 0 }}>
                     <p className="a-venue-row-name">{v.name}</p>
                     <div className="a-venue-row-meta"><IcPin />{v.address}{v.city ? `, ${v.city}` : ''}</div>
-                    {v.description && <p className="a-venue-row-desc">{v.description}</p>}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--ink-2)' }}>
                     {v.city && <span>{v.city}</span>}
@@ -287,19 +279,16 @@ function VenueDrawerForm({ venue, onSave, onClose, onDelete }: {
   onClose: () => void;
   onDelete?: () => void;
 }) {
-  const [form, setForm] = useState<Partial<Venue>>({
-    name: '', address: '', city: '', description: '', imageUrl: '', mapEmbedHtml: '',
-  });
+  // Only the name is shown on the site (with the next event); address and city
+  // help tell venues apart in admin.
+  const [form, setForm] = useState<Partial<Venue>>({ name: '', address: '', city: '' });
 
   useEffect(() => {
     setForm(venue ? {
       name: venue.name,
       address: venue.address,
       city: venue.city || '',
-      description: venue.description || '',
-      imageUrl: venue.imageUrl || '',
-      mapEmbedHtml: venue.mapEmbedHtml || '',
-    } : { name: '', address: '', city: '', description: '', imageUrl: '', mapEmbedHtml: '' });
+    } : { name: '', address: '', city: '' });
   }, [venue]);
 
   function handleSubmit(e: React.FormEvent) {
@@ -342,18 +331,6 @@ function VenueDrawerForm({ venue, onSave, onClose, onDelete }: {
           <div className="a-field">
             <label>City</label>
             <input className="a-input" value={form.city || ''} onChange={e => set('city', e.target.value)} placeholder="Copenhagen" />
-          </div>
-          <div className="a-field full">
-            <label>Description</label>
-            <textarea className="a-textarea" value={form.description || ''} onChange={e => set('description', e.target.value)} placeholder="Venue description…" rows={3} />
-          </div>
-          <div className="a-field full">
-            <label>Image URL</label>
-            <input className="a-input" value={form.imageUrl || ''} onChange={e => set('imageUrl', e.target.value)} placeholder="https://…" />
-          </div>
-          <div className="a-field full">
-            <label>Google Maps embed <span className="hint" style={{ fontFamily: 'var(--font-ui)', fontSize: 11 }}>(iframe HTML)</span></label>
-            <textarea className="a-textarea" style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }} value={form.mapEmbedHtml || ''} onChange={e => set('mapEmbedHtml', e.target.value)} placeholder={'<iframe src="https://maps.google.com/…" />'} rows={4} />
           </div>
         </div>
       </div>

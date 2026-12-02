@@ -3,6 +3,7 @@ import type { Artist } from '../../types/admin';
 import type { User } from '../../services/api';
 import { apiService } from '../../services/api';
 import SimpleEmbeddingInput from './SimpleEmbeddingInput';
+import { BOOKING_ENABLED } from '../../config/features';
 import { normalizeSocialMedia } from '../../utils/socialMediaUtils';
 
 interface ArtistDraft {
@@ -61,6 +62,8 @@ const ArtistFormModal: React.FC<ArtistFormModalProps> = ({ artist, onSave, onClo
   const [users, setUsers] = useState<User[]>([]);
 
   useEffect(() => {
+    // Only needed for the booking-manager picker.
+    if (!BOOKING_ENABLED) return;
     const load = async () => {
       const res = await apiService.getUsers();
       if (res.data) setUsers(res.data);
@@ -297,10 +300,11 @@ const ArtistFormModal: React.FC<ArtistFormModalProps> = ({ artist, onSave, onClo
                       </div>
                     ))}
                 </div>
-                <span className="hint" style={{ marginTop: 6 }}>Stored as a JSON object on the artist record.</span>
+                <span className="hint" style={{ marginTop: 6 }}>Shown as links when someone opens the artist from the line-up on the front page.</span>
               </div>
 
-              {/* Bookable toggle */}
+              {/* Bookable toggle — only while the booking platform is switched on */}
+              {BOOKING_ENABLED && (
               <div className="a-field full">
                 <label>Booking</label>
                 <div
@@ -324,8 +328,10 @@ const ArtistFormModal: React.FC<ArtistFormModalProps> = ({ artist, onSave, onClo
                 </div>
               </div>
 
+              )}
+
               {/* Booking manager */}
-              {form.isBookable && (
+              {BOOKING_ENABLED && form.isBookable && (
                 <div className="a-field full">
                   <label>Booking manager</label>
                   <select
@@ -347,7 +353,7 @@ const ArtistFormModal: React.FC<ArtistFormModalProps> = ({ artist, onSave, onClo
               {/* Embeddings */}
               <div className="a-field full" style={{ borderTop: '1px solid var(--line)', paddingTop: 16, marginTop: 4 }}>
                 <label>Music &amp; media embeds</label>
-                <span className="hint" style={{ marginBottom: 8 }}>Add Spotify, YouTube, or SoundCloud embeds.</span>
+                <span className="hint" style={{ marginBottom: 8 }}>Spotify, YouTube or SoundCloud players, shown in the artist's popup on the front page.</span>
                 <SimpleEmbeddingInput
                   embeddings={form.embeddings}
                   onEmbeddingsChange={embeddings => set('embeddings', embeddings)}

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import type { Event, Artist, Venue } from '../../types/admin';
-import TimelineEditor from './TimelineEditor';
 
 interface EventDraft {
   title: string; description: string; date: string; time: string; endTime: string;
@@ -13,7 +12,7 @@ export const emptyEventDraft: EventDraft = {
   title: '', description: '', date: '', time: '20:00', endTime: '',
   venue: '', artists: [], price: 0, capacity: 0,
   image: '', billettoURL: import.meta.env.DEV ? 'https://billetto.dk/e/test-event-123456' : '',
-  status: 'upcoming', isActive: false,
+  status: 'upcoming', isActive: true,
 };
 
 interface EventFormProps {
@@ -302,21 +301,13 @@ export default function EventForm({ event, onSubmit, onCancel, artists, venues, 
                     value={form.time}
                     onChange={e => set('time', e.target.value)}
                   />
-                  <input
-                    type="text"
-                    className="a-input a-input-mono"
-                    placeholder="HH:MM"
-                    maxLength={5}
-                    value={form.endTime}
-                    onChange={e => set('endTime', e.target.value)}
-                  />
                 </div>
-                <span className="hint">24-hour format, e.g. 20:00 — end time optional.</span>
+                <span className="hint">Date and start time (24-hour, e.g. 20:00). Shown on the front page.</span>
               </div>
 
               {/* Venue */}
               <div className="a-field">
-                <label>Venue <span className="req">*</span></label>
+                <label>Venue</label>
                 <select
                   className="a-select"
                   value={form.venue}
@@ -342,6 +333,7 @@ export default function EventForm({ event, onSubmit, onCancel, artists, venues, 
                     >{s}</button>
                   ))}
                 </div>
+                <span className="hint">Cancelled events are hidden from the site.</span>
               </div>
 
               {/* Publish toggle */}
@@ -355,6 +347,7 @@ export default function EventForm({ event, onSubmit, onCancel, artists, venues, 
                   <span className="a-publish-dot" />
                   {form.isActive ? 'Published' : 'Draft — hidden from site'}
                 </button>
+                <span className="hint">The next published event is shown on the front page.</span>
               </div>
 
               {/* Description */}
@@ -363,35 +356,11 @@ export default function EventForm({ event, onSubmit, onCancel, artists, venues, 
                 <textarea
                   className="a-textarea"
                   rows={4}
-                  placeholder="Doors, supports, set times, special notes…"
+                  placeholder="A few lines about the night. Shown with the next event on the front page."
                   value={form.description}
                   onChange={e => set('description', e.target.value)}
                 />
               </div>
-
-              {/* Image URL */}
-              <div className="a-field full">
-                <label>Poster image URL</label>
-                <input
-                  className="a-input"
-                  style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5 }}
-                  placeholder="https://…"
-                  value={form.image}
-                  onChange={e => set('image', e.target.value)}
-                />
-              </div>
-
-              {/* Running order — only in edit mode */}
-              {isEditing && event?.id && (
-                <div className="a-field full">
-                  <label>Running Order</label>
-                  <TimelineEditor
-                    eventId={event.id}
-                    eventArtists={event.eventArtists ?? []}
-                    initialTimeline={event.timeline ?? []}
-                  />
-                </div>
-              )}
 
               {/* Billetto */}
               <div className="a-field full">
@@ -403,11 +372,7 @@ export default function EventForm({ event, onSubmit, onCancel, artists, venues, 
                   value={form.billettoURL}
                   onChange={e => set('billettoURL', e.target.value)}
                 />
-                {!form.billettoURL.trim() && (
-                  <div className="a-field-hint a-field-hint-info">
-                    No Billetto URL — the public page will show free entry instead of a ticket button.
-                  </div>
-                )}
+                <span className="hint">Links the event to Billetto, so the front page can show ticket availability (e.g. "Få billetter tilbage").</span>
               </div>
             </div>
           </form>

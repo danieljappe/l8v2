@@ -2,18 +2,11 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight, Home } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { useEvent, useArtists } from '../hooks/useApi';
+import { useArtists } from '../hooks/useApi';
 
 const Breadcrumbs: React.FC = () => {
   const location = useLocation();
   const pathnames = location.pathname.split('/').filter((x) => x);
-
-  // Check if we're on an event details page
-  const isEventDetailsPage = pathnames.length === 2 && pathnames[0] === 'events' && pathnames[1];
-  const eventName = isEventDetailsPage ? pathnames[1] : null;
-  
-  // Fetch event data if we're on an event details page (using event name/slug)
-  const { data: event, loading: eventLoading } = useEvent(eventName || '');
 
   // Check if we're on an artist page
   const isArtistPage = pathnames.length === 3 && pathnames[0] === 'booking' && pathnames[1] === 'artists' && pathnames[2];
@@ -47,7 +40,7 @@ const Breadcrumbs: React.FC = () => {
   const breadcrumbNameMap: Record<string, string> = {
     home: 'Home',
     events: 'Begivenheder',
-    artists: 'Kunstnere',
+    artists: 'Kunstnere', // /booking/artists
     gallery: 'Galleri',
     about: 'Om Os',
     contact: 'Kontakt',
@@ -76,16 +69,7 @@ const Breadcrumbs: React.FC = () => {
         const last = index === pathnames.length - 1;
         const to = `/${pathnames.slice(0, index + 1).join('/')}`;
         
-        // Use event name if we're on an event details page and this is the event ID
         let displayName = breadcrumbNameMap[value] || value;
-        if (isEventDetailsPage && last) {
-          if (event?.title) {
-            displayName = event.title;
-          } else if (eventLoading) {
-            displayName = 'Loading...';
-          }
-          // If event fails to load, fall back to showing the ID
-        }
         
         // Use artist name if we're on an artist page and this is the artist slug
         if (isArtistPage && last && index === 2) {

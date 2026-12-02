@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { Event, Artist, Venue } from '../../types/admin';
 import EventForm, { emptyEventDraft } from './EventForm';
-import apiService from '../../services/api';
 import { slugify } from '../../utils/slugUtils';
 
 interface EventsListProps {
@@ -114,11 +113,9 @@ export default function EventsList({
     setSort(s => s.col === col ? { col, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { col, dir: 'asc' });
   }
 
-  async function handleEdit(ev: Event) {
+  function handleEdit(ev: Event) {
+    setEditingEvent(ev);
     setShowForm(true);
-    // Re-fetch to get fresh timeline data before opening the drawer
-    const res = await apiService.getEvent(ev.id);
-    setEditingEvent(res.data ? { ...ev, timeline: res.data.timeline ?? [] } : ev);
   }
   function handleNew() { setEditingEvent(null); setShowForm(true); }
   function handleDelete(ev: Event) { setConfirmDel(ev); }
@@ -309,7 +306,10 @@ export default function EventsList({
                         </div>
                       </td>
                       <td style={{ color: 'var(--ink-2)', fontSize: 13 }}>{vName}</td>
-                      <td><span className={`a-pill a-pill-${ev.status}`}>{ev.status}</span></td>
+                      <td>
+                        <span className={`a-pill a-pill-${ev.status}`}>{ev.status}</span>
+                        {ev.isActive === false && <span className="a-pill a-pill-draft" style={{ marginLeft: 4 }}>hidden</span>}
+                      </td>
                       <td>
                         <div style={{ fontSize: 13 }}>
                           <span style={{ fontVariantNumeric: 'tabular-nums' }}>{sold.toLocaleString()}</span>
@@ -371,6 +371,7 @@ export default function EventsList({
                   </div>
                   <div className="a-row-side">
                     <span className={`a-pill a-pill-${ev.status}`}>{ev.status}</span>
+                    {ev.isActive === false && <span className="a-pill a-pill-draft">hidden</span>}
                     <div style={{ fontSize: 12, color: 'var(--ink-2)', textAlign: 'right' }}>
                       {sold.toLocaleString()} / {cap.toLocaleString()}
                       <div style={{ marginTop: 3, height: 3, background: 'var(--line)', borderRadius: 2, width: 64 }}>

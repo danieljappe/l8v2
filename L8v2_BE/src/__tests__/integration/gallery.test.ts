@@ -48,6 +48,54 @@ describe('GET /api/gallery', () => {
   });
 });
 
+// ─── Draft vs published (EQ partitions on isPublished) ───────────────────────
+
+describe('GET /api/gallery — drafts stay out of the public list', () => {
+  afterEach(async () => {
+    await cleanupDatabase();
+  });
+
+  async function seedPair() {
+    const { user, plainPassword } = await createTestUser();
+    const token = await getAuthToken(app, user.email, plainPassword);
+    await request(app).post('/api/gallery').set('Authorization', `Bearer ${token}`)
+      .send({ ...validGalleryImage, filename: 'published.jpg', isPublished: true });
+    await request(app).post('/api/gallery').set('Authorization', `Bearer ${token}`)
+      .send({ ...validGalleryImage, filename: 'draft.jpg', isPublished: false });
+    return token;
+  }
+
+  it('lists only published images publicly', async () => {
+    await seedPair();
+    const res = await request(app).get('/api/gallery');
+    const filenames = res.body.map((img: { filename: string }) => img.filename);
+    expect(filenames).toEqual(['published.jpg']);
+  });
+
+  it('GET /api/gallery/all requires authentication', async () => {
+    const res = await request(app).get('/api/gallery/all');
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /api/gallery/all includes drafts for admins, newest first', async () => {
+    const token = await seedPair();
+    const res = await request(app).get('/api/gallery/all').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.map((img: { filename: string }) => img.filename)).toEqual(['draft.jpg', 'published.jpg']);
+  });
+
+  it('orders the public list newest first', async () => {
+    const { user, plainPassword } = await createTestUser();
+    const token = await getAuthToken(app, user.email, plainPassword);
+    for (const filename of ['first.jpg', 'second.jpg']) {
+      await request(app).post('/api/gallery').set('Authorization', `Bearer ${token}`)
+        .send({ ...validGalleryImage, filename, isPublished: true });
+    }
+    const res = await request(app).get('/api/gallery');
+    expect(res.body.map((img: { filename: string }) => img.filename)).toEqual(['second.jpg', 'first.jpg']);
+  });
+});
+
 // ─── POST /api/gallery ────────────────────────────────────────────────────────
 
 describe('POST /api/gallery', () => {

@@ -58,35 +58,14 @@ describe('GET /api/users', () => {
   });
 });
 
-// ─── GET /api/users/team ──────────────────────────────────────────────────────
+// ─── GET /api/users/team (removed) ────────────────────────────────────────────
 
 describe('GET /api/users/team', () => {
-  afterEach(async () => {
-    await cleanupDatabase();
-  });
-
-  it('is public and does not require a token', async () => {
-    await createTestUser();
+  it('is no longer public: it falls through to the authenticated /:id route', async () => {
+    // The About page's team section was removed with the site simplification,
+    // and with it the only reason to list staff contact details publicly.
     const res = await request(app).get('/api/users/team');
-    expect(res.status).toBe(200);
-    expect(Array.isArray(res.body)).toBe(true);
-    expect(res.body.length).toBeGreaterThan(0);
-  });
-
-  it('exposes only the public projection', async () => {
-    await createTestUser();
-    const res = await request(app).get('/api/users/team');
-
-    expect(Object.keys(res.body[0]).sort()).toEqual(
-      ['email', 'firstName', 'id', 'imageUrl', 'lastName', 'phoneNumber', 'role'].sort()
-    );
-    expectNoPassword(res.body);
-  });
-
-  it('is not shadowed by the /:id route', async () => {
-    const res = await request(app).get('/api/users/team');
-    // If Express matched /:id with id="team" this would be a 404 or a 401.
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
   });
 });
 

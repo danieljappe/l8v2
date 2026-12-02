@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AuthUser } from '../../hooks/useAuth';
 import type { User as ApiUser } from '../../services/api';
 import { apiService } from '../../services/api';
@@ -11,10 +11,7 @@ interface FormState {
   firstName: string;
   lastName: string;
   email: string;
-  phoneNumber: string;
-  address: string;
   imageUrl: string;
-  role: string;
 }
 
 interface PasswordFormState {
@@ -114,19 +111,16 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
   const [loading, setLoading] = useState(true);
   const [apiUser, setApiUser] = useState<ApiUser | null>(null);
 
-  const [profileForm, setProfileForm] = useState<Pick<FormState, 'firstName' | 'lastName' | 'role' | 'imageUrl'>>({
+  const [profileForm, setProfileForm] = useState<Pick<FormState, 'firstName' | 'lastName' | 'imageUrl'>>({
     firstName: '',
     lastName: '',
-    role: '',
     imageUrl: '',
   });
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
 
-  const [contactForm, setContactForm] = useState<Pick<FormState, 'email' | 'phoneNumber' | 'address'>>({
+  const [contactForm, setContactForm] = useState<Pick<FormState, 'email'>>({
     email: '',
-    phoneNumber: '',
-    address: '',
   });
   const [contactSaving, setContactSaving] = useState(false);
   const [contactSaved, setContactSaved] = useState(false);
@@ -158,8 +152,8 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
       if (res.data) {
         const u = res.data;
         setApiUser(u);
-        setProfileForm({ firstName: u.firstName || '', lastName: u.lastName || '', role: u.role || '', imageUrl: u.imageUrl || '' });
-        setContactForm({ email: u.email || '', phoneNumber: u.phoneNumber || '', address: u.address || '' });
+        setProfileForm({ firstName: u.firstName || '', lastName: u.lastName || '', imageUrl: u.imageUrl || '' });
+        setContactForm({ email: u.email || '' });
       }
       setLoading(false);
     };
@@ -172,7 +166,6 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
     return (
       profileForm.firstName !== (apiUser.firstName || '') ||
       profileForm.lastName !== (apiUser.lastName || '') ||
-      profileForm.role !== (apiUser.role || '') ||
       profileForm.imageUrl !== (apiUser.imageUrl || '')
     );
   }, [profileForm, apiUser]);
@@ -180,9 +173,7 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
   const contactDirty = useMemo(() => {
     if (!apiUser) return false;
     return (
-      contactForm.email !== (apiUser.email || '') ||
-      contactForm.phoneNumber !== (apiUser.phoneNumber || '') ||
-      contactForm.address !== (apiUser.address || '')
+      contactForm.email !== (apiUser.email || '')
     );
   }, [contactForm, apiUser]);
 
@@ -196,13 +187,12 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
     const res = await apiService.updateUser(userId, {
       firstName: profileForm.firstName.trim(),
       lastName: profileForm.lastName.trim(),
-      role: profileForm.role.trim() || undefined,
       imageUrl: profileForm.imageUrl.trim() || undefined,
     });
     setProfileSaving(false);
     if (res.data) {
       setApiUser(res.data);
-      setProfileForm({ firstName: res.data.firstName || '', lastName: res.data.lastName || '', role: res.data.role || '', imageUrl: res.data.imageUrl || '' });
+      setProfileForm({ firstName: res.data.firstName || '', lastName: res.data.lastName || '', imageUrl: res.data.imageUrl || '' });
       flashSaved('profile');
     } else {
       showToast(res.error || 'Failed to save profile.');
@@ -218,12 +208,11 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
     setContactSaving(true);
     const res = await apiService.updateUser(userId, {
       email: contactForm.email.trim(),
-      phoneNumber: contactForm.phoneNumber.trim() || undefined,
     });
     setContactSaving(false);
     if (res.data) {
       setApiUser(res.data);
-      setContactForm({ email: res.data.email || '', phoneNumber: res.data.phoneNumber || '', address: contactForm.address });
+      setContactForm({ email: res.data.email || '' });
       flashSaved('contact');
     } else {
       showToast(res.error || 'Failed to save contact.');
@@ -277,7 +266,7 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
         <div className="a-topbar-head">
           <div>
             <h2>Account</h2>
-            <div className="a-sub">Manage your profile, contact information, and password.</div>
+            <div className="a-sub">Your name, sign-in email and password.</div>
           </div>
         </div>
       </div>
@@ -301,7 +290,6 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
               </div>
               <h2 className="a-acct-name">{displayName || 'Unnamed'}</h2>
               <p className="a-acct-email">{apiUser?.email}</p>
-              {apiUser?.role && <span className="a-role-pill">{apiUser.role}</span>}
               {apiUser && (
                 <div className="a-acct-meta">
                   <div className="ml-row">
@@ -327,7 +315,7 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
                 <div className="sec-head">
                   <div>
                     <h3>Profile</h3>
-                    <div className="sub">Name, role, and avatar URL.</div>
+                    <div className="sub">Your name and avatar in the admin.</div>
                   </div>
                 </div>
                 <div className="sec-body">
@@ -350,16 +338,6 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
                     />
                   </div>
                   <div className="a-field">
-                    <label className="a-label">Role</label>
-                    <input
-                      className="a-input"
-                      value={profileForm.role}
-                      onChange={(e) => setProfileForm((p) => ({ ...p, role: e.target.value }))}
-                      placeholder="e.g. CEO & Founder, Creative Director"
-                    />
-                    <span className="a-hint">Controls what you can see and edit across the admin panel.</span>
-                  </div>
-                  <div className="a-field">
                     <label className="a-label">Profile photo URL</label>
                     <input
                       className="a-input"
@@ -368,18 +346,7 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
                       value={profileForm.imageUrl}
                       onChange={(e) => setProfileForm((p) => ({ ...p, imageUrl: e.target.value }))}
                     />
-                    <span className="a-hint">Or drag a file to upload (1:1 ratio recommended).</span>
-                  </div>
-                  <div className="a-field full">
-                    <div className="a-dropzone">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="16 16 12 12 8 16" />
-                        <line x1="12" y1="12" x2="12" y2="21" />
-                        <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
-                      </svg>
-                      <strong>Upload a new photo</strong>
-                      <span>JPG / PNG / WebP up to 4 MB</span>
-                    </div>
+                    <span className="a-hint">Square images work best.</span>
                   </div>
                 </div>
                 <div className="sec-foot">
@@ -393,7 +360,7 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
                       className="a-btn a-btn-ghost"
                       disabled={!profileDirty || profileSaving}
                       onClick={() => {
-                        if (apiUser) setProfileForm({ firstName: apiUser.firstName || '', lastName: apiUser.lastName || '', role: apiUser.role || '', imageUrl: apiUser.imageUrl || '' });
+                        if (apiUser) setProfileForm({ firstName: apiUser.firstName || '', lastName: apiUser.lastName || '', imageUrl: apiUser.imageUrl || '' });
                       }}
                     >
                       Revert
@@ -414,8 +381,8 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
               <section className="a-acct-section">
                 <div className="sec-head">
                   <div>
-                    <h3>Contact</h3>
-                    <div className="sub">Email, phone, and address. Email is the login.</div>
+                    <h3>Email</h3>
+                    <div className="sub">The address you sign in with.</div>
                   </div>
                 </div>
                 <div className="sec-body">
@@ -428,32 +395,7 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
                       onChange={(e) => setContactForm((c) => ({ ...c, email: e.target.value }))}
                       autoComplete="email"
                     />
-                    <span className="a-hint">Changing this will require you to verify the new address on next sign-in.</span>
-                  </div>
-                  <div className="a-field full">
-                    <label className="a-label">Phone number</label>
-                    <input
-                      type="tel"
-                      className="a-input"
-                      placeholder="+45 …"
-                      value={contactForm.phoneNumber}
-                      onChange={(e) => setContactForm((c) => ({ ...c, phoneNumber: e.target.value }))}
-                      autoComplete="tel"
-                    />
-                  </div>
-                  <div className="a-field full">
-                    <label className="a-label">
-                      Address{' '}
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: 'var(--warn)', marginLeft: 4 }}>+ schema note</span>
-                    </label>
-                    <input
-                      className="a-input"
-                      placeholder="Street, postal code, city"
-                      value={contactForm.address}
-                      onChange={(e) => setContactForm((c) => ({ ...c, address: e.target.value }))}
-                      autoComplete="street-address"
-                    />
-                    <span className="a-hint">The users table doesn't have an <code style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>address</code> column yet — needs a migration to persist.</span>
+                    <span className="a-hint">After changing it, sign in with the new address.</span>
                   </div>
                 </div>
                 <div className="sec-foot">
@@ -467,7 +409,7 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
                       className="a-btn a-btn-ghost"
                       disabled={!contactDirty || contactSaving}
                       onClick={() => {
-                        if (apiUser) setContactForm({ email: apiUser.email || '', phoneNumber: apiUser.phoneNumber || '', address: apiUser.address || '' });
+                        if (apiUser) setContactForm({ email: apiUser.email || '' });
                       }}
                     >
                       Revert
@@ -568,48 +510,6 @@ export default function AccountSettings({ user }: AccountSettingsProps) {
                       {passwordSaving ? 'Updating…' : 'Change password'}
                     </button>
                   </div>
-                </div>
-              </section>
-
-              {/* Danger zone */}
-              <section className="a-acct-section is-danger">
-                <div className="sec-head">
-                  <div>
-                    <h3>Danger zone</h3>
-                    <div className="sub">Sign out of every session or delete your admin account.</div>
-                  </div>
-                </div>
-                <div className="a-acct-row-action">
-                  <div className="tx">
-                    <strong>Sign out of all devices</strong>
-                    <span>Revokes every active session except the one you're using now.</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="a-btn a-btn-ghost"
-                    onClick={() => showToast('Other sessions signed out.')}
-                  >
-                    Sign out everywhere
-                  </button>
-                </div>
-                <div className="a-acct-row-action">
-                  <div className="tx">
-                    <strong>Delete account</strong>
-                    <span>Permanently removes your admin user. Other admins keep access.</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="a-btn a-btn-danger"
-                    onClick={() => showToast('Deletion requires a confirmation email — not implemented yet.')}
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6l-1 14H6L5 6" />
-                      <path d="M10 11v6M14 11v6" />
-                      <path d="M9 6V4h6v2" />
-                    </svg>
-                    Delete account
-                  </button>
                 </div>
               </section>
             </div>

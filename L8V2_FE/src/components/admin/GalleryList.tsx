@@ -1,57 +1,35 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import type { GalleryItem } from '../../types/admin';
-import type { Event } from '../../services/api';
-import { apiService } from '../../services/api';
 
 interface GalleryListProps {
   gallery: GalleryItem[];
-  onAddGallery: (galleryData: Omit<GalleryItem, 'id' | 'createdAt'>) => void;
+  /** Uploads the files one by one; resolves with how many succeeded. */
+  onUploadGallery: (
+    files: File[],
+    options: { caption?: string; isPublished: boolean },
+    onProgress?: (done: number) => void,
+  ) => Promise<number>;
   onUpdateGallery: (item: GalleryItem) => void;
   onDeleteGallery: (id: string) => void;
 }
 
-type ViewMode = 'masonry' | 'rows' | 'table';
-type SortCol = 'updated' | 'filename' | 'category' | 'photographer';
+type PubFilter = 'all' | 'published' | 'draft';
 
-const CATEGORIES = ['event', 'venue', 'artist', 'other'] as const;
+const ACCEPT = 'image/jpeg,image/png,image/webp';
+const MAX_BYTES = 15 * 1024 * 1024;
 
-function imgBg(url?: string): string {
-  // deterministic placeholder color from url
-  if (!url) return 'oklch(0.55 0.1 250)';
-  let h = 0;
-  for (let i = 0; i < url.length; i++) h = Math.trunc(h * 31 + url.charCodeAt(i));
-  const hue = ((h % 360) + 360) % 360;
-  return `oklch(0.55 0.1 ${hue})`;
-}
+const IcEdit = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4v16h16v-7"/><path d="M18.5 2.5a2.12 2.12 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>;
+const IcTrash = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>;
+const IcEye = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx={12} cy={12} r={3}/></svg>;
+const IcEyeOff = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>;
+const IcClose = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>;
 
-function fmtDate(d: string): string {
-  try { return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
-  catch { return d; }
-}
-
-export default function GalleryList({ gallery, onAddGallery, onUpdateGallery, onDeleteGallery }: GalleryListProps) {
-  const [view, setView] = useState<ViewMode>('masonry');
+export default function GalleryList({ gallery, onUploadGallery, onUpdateGallery, onDeleteGallery }: GalleryListProps) {
   const [q, setQ] = useState('');
-  const [pubFilter, setPubFilter] = useState('all');
-  const [catFilter, setCatFilter] = useState('all');
-  const [sort, _setSort] = useState<{ col: SortCol; dir: 'asc' | 'desc' }>({ col: 'updated', dir: 'desc' });
-  const [editing, setEditing] = useState<GalleryItem | null | 'new'>(null);
+  const [pubFilter, setPubFilter] = useState<PubFilter>('all');
+  const [uploading, setUploading] = useState(false);
+  const [editing, setEditing] = useState<GalleryItem | null>(null);
   const [confirmDel, setConfirmDel] = useState<GalleryItem | null>(null);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  function copyUrl(g: GalleryItem) {
-    const url = g.url || g.thumbnailUrl || '';
-    if (!url) return;
-    void navigator.clipboard.writeText(url).then(() => {
-      setCopiedId(g.id);
-      setTimeout(() => setCopiedId(c => c === g.id ? null : c), 1500);
-    });
-  }
-
-  useEffect(() => {
-    apiService.getEvents().then(r => { if (r.data) setEvents(r.data); }).catch(() => { /* noop */ });
-  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) { if (e.key === 'Escape') { setEditing(null); setConfirmDel(null); } }
@@ -59,47 +37,23 @@ export default function GalleryList({ gallery, onAddGallery, onUpdateGallery, on
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  // The list arrives newest first from the API; keep that order.
   const filtered = useMemo(() => {
     let list = gallery;
     if (q.trim()) {
       const lq = q.toLowerCase();
-      list = list.filter(g =>
-        g.filename.toLowerCase().includes(lq) ||
-        (g.caption || '').toLowerCase().includes(lq) ||
-        (g.photographer || '').toLowerCase().includes(lq)
-      );
+      list = list.filter(g => (g.caption || '').toLowerCase().includes(lq) || g.filename.toLowerCase().includes(lq));
     }
     if (pubFilter === 'published') list = list.filter(g => g.isPublished);
     if (pubFilter === 'draft') list = list.filter(g => !g.isPublished);
-    if (catFilter !== 'all') list = list.filter(g => g.category === catFilter);
-    const dir = sort.dir === 'asc' ? 1 : -1;
-    return [...list].sort((a, b) => {
-      if (sort.col === 'filename') return a.filename.localeCompare(b.filename) * dir;
-      if (sort.col === 'category') return a.category.localeCompare(b.category) * dir;
-      if (sort.col === 'photographer') return (a.photographer || '').localeCompare(b.photographer || '') * dir;
-      return (a.updatedAt || '').localeCompare(b.updatedAt || '') * dir;
-    });
-  }, [gallery, q, pubFilter, catFilter, sort]);
+    return list;
+  }, [gallery, q, pubFilter]);
 
   const counts = useMemo(() => ({
     all: gallery.length,
     published: gallery.filter(g => g.isPublished).length,
     draft: gallery.filter(g => !g.isPublished).length,
   }), [gallery]);
-
-  function handleSave(data: Omit<GalleryItem, 'id' | 'createdAt'>) {
-    if (editing === 'new') {
-      onAddGallery(data);
-    } else if (editing && editing !== 'new') {
-      onUpdateGallery({ ...editing, ...data });
-    }
-    setEditing(null);
-  }
-
-  const IcEdit = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4v16h16v-7"/><path d="M18.5 2.5a2.12 2.12 0 1 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg>;
-  const IcTrash = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>;
-  const IcCopy = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><rect x={9} y={9} width={13} height={13} rx={2}/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>;
-  const IcCheck = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>;
 
   return (
     <div>
@@ -108,13 +62,13 @@ export default function GalleryList({ gallery, onAddGallery, onUpdateGallery, on
           <div>
             <h2>Gallery</h2>
             <div className="a-topbar-sub">
-              {counts.all} photo{counts.all !== 1 ? 's' : ''} · {counts.published} published · {counts.draft} draft
+              {counts.published} on the site · {counts.draft} draft{counts.draft !== 1 ? 's' : ''}. Newest photos show first.
             </div>
           </div>
           <div className="a-topbar-actions">
-            <button className="a-btn a-btn-primary" onClick={() => setEditing('new')}>
+            <button className="a-btn a-btn-primary" onClick={() => setUploading(true)}>
               <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-              Upload photo
+              Upload photos
             </button>
           </div>
         </div>
@@ -122,216 +76,99 @@ export default function GalleryList({ gallery, onAddGallery, onUpdateGallery, on
         <div className="a-toolbar">
           <div className="a-search">
             <svg className="a-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><circle cx={11} cy={11} r={7}/><path d="m20 20-3.5-3.5"/></svg>
-            <input placeholder="Search filename, caption, photographer…" value={q} onChange={e => setQ(e.target.value)} />
+            <input placeholder="Search captions…" value={q} onChange={e => setQ(e.target.value)} />
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
             {(['all', 'published', 'draft'] as const).map(s => (
               <button key={s} className={`a-chip${pubFilter === s ? ' is-on' : ''}`} onClick={() => setPubFilter(s)}>
-                {s === 'all' ? 'All' : s[0].toUpperCase() + s.slice(1)}
+                {s === 'all' ? 'All' : s === 'published' ? 'Published' : 'Drafts'}
                 <span className="ct">{counts[s]}</span>
               </button>
             ))}
-          </div>
-          <div className="a-divider" />
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button className={`a-chip${catFilter === 'all' ? ' is-on' : ''}`} onClick={() => setCatFilter('all')}>All</button>
-            {CATEGORIES.map(c => (
-              <button key={c} className={`a-chip${catFilter === c ? ' is-on' : ''}`} onClick={() => setCatFilter(c)}>
-                {c}
-              </button>
-            ))}
-          </div>
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>View</span>
-            <div className="a-viewswitch">
-              {([
-                { id: 'masonry' as const, icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><rect x={3} y={3} width={7} height={7} rx={1}/><rect x={14} y={3} width={7} height={7} rx={1}/><rect x={3} y={14} width={7} height={7} rx={1}/><rect x={14} y={14} width={7} height={7} rx={1}/></svg> },
-                { id: 'rows' as const, icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg> },
-                { id: 'table' as const, icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><rect x={3} y={3} width={18} height={18} rx={2}/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg> },
-              ]).map(v => (
-                <button key={v.id} className={view === v.id ? 'is-on' : ''} onClick={() => setView(v.id)}>{v.icon}</button>
-              ))}
-            </div>
           </div>
         </div>
       </div>
 
       <div className="a-body">
-        {filtered.length === 0 && (
-          <div style={{ padding: 60, textAlign: 'center', color: 'var(--ink-3)' }}>No photos found</div>
+        {gallery.length === 0 && (
+          <button type="button" className="a-dropzone" style={{ width: '100%' }} onClick={() => setUploading(true)}>
+            <strong>No photos yet</strong>
+            Upload the first photos from an event.
+          </button>
+        )}
+        {gallery.length > 0 && filtered.length === 0 && (
+          <div style={{ padding: 60, textAlign: 'center', color: 'var(--ink-3)' }}>No photos match</div>
         )}
 
-        {/* MASONRY */}
-        {view === 'masonry' && filtered.length > 0 && (
+        {filtered.length > 0 && (
           <div className="a-masonry">
-            {filtered.map(g => {
-              const bg = imgBg(g.url);
-              const isImg = !!(g.url || g.thumbnailUrl);
-              return (
-                <div key={g.id} className="a-gal-tile">
-                  <div className="a-gal-img" style={{ '--img-bg': bg, minHeight: 120 } as React.CSSProperties}>
-                    {isImg && <img src={g.thumbnailUrl || g.url} alt={g.caption || g.filename} loading="lazy" />}
-                    {g.photographer && <div className="ph-tag">{g.photographer}</div>}
-                    <div className="cat-tag">{g.category}</div>
-                    {!g.isPublished && <div className="draft-tag">Draft</div>}
-                    <div className="a-gal-overlay">
-                      <div className="overlay-actions">
-                        <button onClick={() => setEditing(g)} title="Edit"><IcEdit /></button>
-                        <button
-                          title={copiedId === g.id ? 'Copied!' : 'Copy image URL'}
-                          onClick={e => { e.stopPropagation(); copyUrl(g); }}
-                          style={copiedId === g.id ? { color: 'var(--ok)' } : undefined}
-                        >
-                          {copiedId === g.id ? <IcCheck /> : <IcCopy />}
-                        </button>
-                        <button className="danger" onClick={() => setConfirmDel(g)} title="Delete"><IcTrash /></button>
-                      </div>
-                      {g.caption && <div className="caption">{g.caption}</div>}
-                      <div className="meta">{g.filename}</div>
+            {filtered.map(g => (
+              <div key={g.id} className="a-gal-tile">
+                <div className="a-gal-img" style={{ minHeight: 120 }}>
+                  {(g.thumbnailUrl || g.url) && <img src={g.thumbnailUrl || g.url} alt={g.caption || ''} loading="lazy" />}
+                  {!g.isPublished && <div className="draft-tag">Draft</div>}
+                  <div className="a-gal-overlay">
+                    <div className="overlay-actions">
+                      <button
+                        onClick={() => onUpdateGallery({ ...g, isPublished: !g.isPublished })}
+                        title={g.isPublished ? 'Hide from the site' : 'Publish'}
+                        aria-label={g.isPublished ? 'Hide from the site' : 'Publish'}
+                      >
+                        {g.isPublished ? <IcEyeOff /> : <IcEye />}
+                      </button>
+                      <button onClick={() => setEditing(g)} title="Edit caption" aria-label="Edit caption"><IcEdit /></button>
+                      <button className="danger" onClick={() => setConfirmDel(g)} title="Delete" aria-label="Delete"><IcTrash /></button>
                     </div>
+                    {g.caption && <div className="caption">{g.caption}</div>}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* ROWS */}
-        {view === 'rows' && filtered.length > 0 && (
-          <div className="a-gal-rows">
-            {filtered.map(g => {
-              const bg = imgBg(g.url);
-              const ev = events.find(e => e.id === g.eventId);
-              return (
-                <div key={g.id} className="a-gal-row">
-                  <div className="thumb" style={{ '--img-bg': bg } as React.CSSProperties}>
-                    {(g.url || g.thumbnailUrl) && <img src={g.thumbnailUrl || g.url} alt={g.filename} loading="lazy" />}
-                  </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="filename">{g.filename}</div>
-                    {g.caption && <div className="caption-line">{g.caption}</div>}
-                  </div>
-                  <div className="who">
-                    {g.photographer && <span>{g.photographer}</span>}
-                    {ev && <span style={{ color: 'var(--ink-3)' }}>{ev.title}</span>}
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span className="a-cat-pill">{g.category}</span>
-                    <span style={{ fontSize: 11, color: 'var(--ink-3)', fontFamily: 'var(--font-mono)' }}>{g.isPublished ? '✓ published' : 'draft'}</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 3 }}>
-                    <button className="a-btn a-btn-ghost a-btn-icon a-btn-sm" onClick={() => setEditing(g)}><IcEdit /></button>
-                    <button
-                      className="a-btn a-btn-ghost a-btn-icon a-btn-sm"
-                      title={copiedId === g.id ? 'Copied!' : 'Copy image URL'}
-                      onClick={() => copyUrl(g)}
-                      style={copiedId === g.id ? { color: 'var(--ok)' } : undefined}
-                    >
-                      {copiedId === g.id ? <IcCheck /> : <IcCopy />}
-                    </button>
-                    <button className="a-btn a-btn-ghost a-btn-icon a-btn-sm a-btn-danger" onClick={() => setConfirmDel(g)}><IcTrash /></button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* TABLE */}
-        {view === 'table' && filtered.length > 0 && (
-          <div className="a-tbl-wrap">
-            <table className="a-tbl">
-              <thead>
-                <tr>
-                  <th style={{ paddingLeft: 100 }}>File</th>
-                  <th>Category</th>
-                  <th>Photographer</th>
-                  <th>Status</th>
-                  <th>Updated</th>
-                  <th className="a-actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map(g => {
-                  const bg = imgBg(g.url);
-                  return (
-                    <tr key={g.id} style={{ cursor: 'pointer' }} onClick={() => setEditing(g)}>
-                      <td style={{ paddingLeft: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingLeft: 16 }}>
-                          <div style={{ width: 64, height: 44, borderRadius: 4, flexShrink: 0, background: `repeating-linear-gradient(135deg, rgba(255,255,255,0.06) 0 2px, transparent 2px 8px), ${bg}`, overflow: 'hidden', position: 'relative' }}>
-                            {g.thumbnailUrl && <img src={g.thumbnailUrl} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
-                          </div>
-                          <div>
-                            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 500, color: 'var(--ink)' }}>{g.filename}</div>
-                            {g.caption && <div style={{ fontSize: 12, color: 'var(--ink-2)' }}>{g.caption}</div>}
-                          </div>
-                        </div>
-                      </td>
-                      <td><span className="a-cat-pill">{g.category}</span></td>
-                      <td style={{ fontSize: 13, color: 'var(--ink-2)' }}>{g.photographer || '—'}</td>
-                      <td>
-                        <span className={`a-pill ${g.isPublished ? 'a-pill-upcoming' : 'a-pill-draft'}`}>
-                          {g.isPublished ? 'Published' : 'Draft'}
-                        </span>
-                      </td>
-                      <td style={{ fontSize: 12, color: 'var(--ink-3)', fontFamily: 'var(--font-mono)' }}>{fmtDate(g.updatedAt)}</td>
-                      <td className="a-actions" onClick={e => e.stopPropagation()}>
-                        <button className="a-btn a-btn-ghost a-btn-icon" onClick={() => setEditing(g)}><IcEdit /></button>
-                        <button
-                          className="a-btn a-btn-ghost a-btn-icon"
-                          title={copiedId === g.id ? 'Copied!' : 'Copy image URL'}
-                          onClick={() => copyUrl(g)}
-                          style={copiedId === g.id ? { color: 'var(--ok)' } : undefined}
-                        >
-                          {copiedId === g.id ? <IcCheck /> : <IcCopy />}
-                        </button>
-                        <button className="a-btn a-btn-ghost a-btn-icon a-btn-danger" onClick={() => setConfirmDel(g)}><IcTrash /></button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+              </div>
+            ))}
           </div>
         )}
       </div>
 
-      {/* Gallery drawer form */}
-      {editing !== null && (
+      {uploading && (
+        <>
+          <div className="a-scrim" />
+          <div className="a-drawer-shell">
+            <div className="a-drawer-card">
+              <UploadForm onUpload={onUploadGallery} onClose={() => setUploading(false)} />
+            </div>
+          </div>
+        </>
+      )}
+
+      {editing && (
         <>
           <div className="a-scrim" onClick={() => setEditing(null)} />
           <div className="a-drawer-shell">
             <div className="a-drawer-card">
-              <GalleryDrawerForm
-                item={editing === 'new' ? null : editing}
-                events={events}
-                onSave={handleSave}
+              <EditForm
+                item={editing}
+                onSave={item => { onUpdateGallery(item); setEditing(null); }}
                 onClose={() => setEditing(null)}
-                onDelete={editing !== 'new' && editing ? () => { setConfirmDel(editing); setEditing(null); } : undefined}
+                onDelete={() => { setConfirmDel(editing); setEditing(null); }}
               />
             </div>
           </div>
         </>
       )}
 
-      {/* Confirm delete */}
       {confirmDel && (
         <>
           <div className="a-scrim" onClick={() => setConfirmDel(null)} />
           <div className="a-modal-shell">
             <div className="a-modal-card" style={{ maxWidth: 460 }}>
               <div className="a-form-head">
-                <div className="a-form-head-l">
-                  <div>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--ink-3)', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 4 }}>Confirm</div>
-                    <h3>Delete photo?</h3>
-                  </div>
-                </div>
+                <div className="a-form-head-l"><h3>Delete photo?</h3></div>
               </div>
               <div className="a-form-body">
+                {(confirmDel.thumbnailUrl || confirmDel.url) && (
+                  <img src={confirmDel.thumbnailUrl || confirmDel.url} alt="" style={{ width: '100%', maxHeight: 220, objectFit: 'cover', borderRadius: 8, marginBottom: 12 }} />
+                )}
                 <p style={{ margin: 0, color: 'var(--ink-2)' }}>
-                  Delete <strong style={{ fontFamily: 'var(--font-mono)', fontSize: 13 }}>{confirmDel.filename}</strong>.
-                  The file in storage isn't touched.
+                  It is removed from the gallery. To only take it off the site, hide it instead.
                 </p>
               </div>
               <div className="a-form-foot">
@@ -352,143 +189,189 @@ export default function GalleryList({ gallery, onAddGallery, onUpdateGallery, on
   );
 }
 
-function CopyUrlButton({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false);
-  if (!url) return null;
-  return (
-    <button
-      type="button"
-      className="a-btn a-btn-ghost a-btn-icon"
-      title={copied ? 'Copied!' : 'Copy URL'}
-      style={copied ? { color: 'var(--ok)' } : undefined}
-      onClick={() => {
-        void navigator.clipboard.writeText(url).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-    >
-      {copied
-        ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><rect x={9} y={9} width={13} height={13} rx={2}/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-      }
-    </button>
-  );
-}
-
-function GalleryDrawerForm({ item, events, onSave, onClose, onDelete }: {
-  item: GalleryItem | null;
-  events: Event[];
-  onSave: (data: Omit<GalleryItem, 'id' | 'createdAt'>) => void;
+function UploadForm({ onUpload, onClose }: {
+  onUpload: GalleryListProps['onUploadGallery'];
   onClose: () => void;
-  onDelete?: () => void;
 }) {
-  const [form, setForm] = useState({
-    filename: '', url: '', thumbnailUrl: '', mediumUrl: '', largeUrl: '',
-    caption: '', photographer: '', category: 'event' as GalleryItem['category'],
-    eventId: '', isPublished: false, orderIndex: 0, tags: [] as string[],
-    updatedAt: new Date().toISOString(),
-  });
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [caption, setCaption] = useState('');
+  const [isPublished, setIsPublished] = useState(true);
+  const [done, setDone] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const busy = done !== null && done < files.length;
 
-  useEffect(() => {
-    if (item) {
-      setForm({
-        filename: item.filename,
-        url: item.url,
-        thumbnailUrl: item.thumbnailUrl || '',
-        mediumUrl: item.mediumUrl || '',
-        largeUrl: item.largeUrl || '',
-        caption: item.caption || '',
-        photographer: item.photographer || '',
-        category: item.category,
-        eventId: item.eventId || '',
-        isPublished: item.isPublished,
-        orderIndex: item.orderIndex,
-        tags: item.tags ?? [],
-        updatedAt: item.updatedAt,
-      });
+  // Object URLs for the thumbnails, revoked when the selection changes.
+  const previews = useMemo(() => files.map(f => URL.createObjectURL(f)), [files]);
+  useEffect(() => () => previews.forEach(u => URL.revokeObjectURL(u)), [previews]);
+
+  function addFiles(list: FileList | null) {
+    if (!list) return;
+    const ok: File[] = [];
+    const bad: string[] = [];
+    for (const f of Array.from(list)) {
+      if (!ACCEPT.split(',').includes(f.type)) bad.push(`${f.name} (not JPG, PNG or WebP)`);
+      else if (f.size > MAX_BYTES) bad.push(`${f.name} (over 15 MB)`);
+      else ok.push(f);
     }
-  }, [item]);
+    setFiles(prev => [...prev, ...ok]);
+    setRejected(bad);
+  }
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const { ...data } = form;
-    onSave({ ...data, eventId: data.eventId || null, updatedAt: new Date().toISOString() });
+  async function handleUpload() {
+    setDone(0);
+    const uploaded = await onUpload(files, { caption: caption.trim() || undefined, isPublished }, setDone);
+    if (uploaded === files.length) onClose();
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div className="a-form-head">
-        <div className="a-form-head-l">
-          <div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--ink-3)', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 4 }}>
-              {item ? 'Gallery' : 'New Photo'}
-            </div>
-            <h3>{item ? item.filename : 'Upload Photo'}</h3>
-          </div>
-        </div>
+        <div className="a-form-head-l"><h3>Upload photos</h3></div>
         <div className="a-form-head-r">
-          <button type="button" className="a-btn a-btn-ghost a-btn-icon" onClick={onClose}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>
+          <button type="button" className="a-btn a-btn-ghost a-btn-icon" onClick={onClose} disabled={busy} aria-label="Close"><IcClose /></button>
         </div>
       </div>
 
       <div className="a-form-body">
         <div className="a-form-grid">
           <div className="a-field full">
-            <label>Filename <span className="req">*</span></label>
-            <input className="a-input" required value={form.filename} onChange={e => setForm(f => ({ ...f, filename: e.target.value }))} placeholder="photo.jpg" />
+            <button
+              type="button"
+              className="a-dropzone"
+              style={{ width: '100%', borderColor: dragOver ? 'var(--accent)' : undefined }}
+              onClick={() => inputRef.current?.click()}
+              onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={e => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
+              disabled={busy}
+            >
+              <strong>Choose photos or drop them here</strong>
+              JPG, PNG or WebP, up to 15 MB each. You can pick many at once.
+            </button>
+            <input
+              ref={inputRef}
+              type="file"
+              accept={ACCEPT}
+              multiple
+              hidden
+              onChange={e => { addFiles(e.target.files); e.target.value = ''; }}
+            />
+            {rejected.length > 0 && (
+              <div style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 8 }} role="alert">
+                Skipped: {rejected.join(', ')}
+              </div>
+            )}
           </div>
-          <div className="a-field full">
-            <label>URL</label>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input className="a-input" value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))} placeholder="https://…" style={{ flex: 1 }} />
-              <CopyUrlButton url={form.url} />
+
+          {files.length > 0 && (
+            <div className="a-field full">
+              <label>{files.length} photo{files.length !== 1 ? 's' : ''} selected</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 6 }}>
+                {files.map((f, i) => (
+                  <div key={`${f.name}-${i}`} style={{ position: 'relative', aspectRatio: '1', borderRadius: 6, overflow: 'hidden', opacity: done !== null && i < done ? 0.4 : 1 }}>
+                    <img src={previews[i]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    {!busy && done === null && (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${f.name}`}
+                        onClick={() => setFiles(prev => prev.filter((_, j) => j !== i))}
+                        style={{ position: 'absolute', top: 2, right: 2, width: 20, height: 20, borderRadius: 10, background: 'rgba(0,0,0,0.6)', color: 'white', border: 0, cursor: 'pointer', lineHeight: '20px', fontSize: 13 }}
+                      >×</button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
+
           <div className="a-field full">
-            <label>Caption</label>
-            <textarea className="a-textarea" value={form.caption} onChange={e => setForm(f => ({ ...f, caption: e.target.value }))} placeholder="Caption…" rows={2} />
+            <label htmlFor="gal-caption">Caption <span className="hint">(optional, used for all selected photos)</span></label>
+            <input
+              id="gal-caption"
+              className="a-input"
+              value={caption}
+              onChange={e => setCaption(e.target.value)}
+              placeholder="e.g. L8 på Distortion 2026"
+              disabled={busy}
+            />
+            <span className="a-hint">Not shown on the site; screen readers read it as the photo's description.</span>
           </div>
-          <div className="a-field">
-            <label>Photographer</label>
-            <input className="a-input" value={form.photographer} onChange={e => setForm(f => ({ ...f, photographer: e.target.value }))} placeholder="Name" />
-          </div>
-          <div className="a-field">
-            <label>Category</label>
-            <select className="a-select" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value as GalleryItem['category'] }))}>
-              {(['event', 'venue', 'artist', 'other'] as const).map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
-          <div className="a-field full">
-            <label>Event</label>
-            <select className="a-select" value={form.eventId} onChange={e => setForm(f => ({ ...f, eventId: e.target.value }))}>
-              <option value="">Not linked</option>
-              {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
-            </select>
-          </div>
+
           <div className="a-field full">
             <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', textTransform: 'none', letterSpacing: 0, fontSize: 13 }}>
-              <input type="checkbox" checked={form.isPublished} onChange={e => setForm(f => ({ ...f, isPublished: e.target.checked }))} />
-              Published (visible on site)
+              <input type="checkbox" checked={isPublished} onChange={e => setIsPublished(e.target.checked)} disabled={busy} />
+              Publish straight away (otherwise saved as drafts)
             </label>
           </div>
         </div>
       </div>
 
       <div className="a-form-foot">
-        <div>
-          {onDelete && (
-            <button type="button" className="a-btn a-btn-ghost a-btn-danger" onClick={onDelete}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-              Delete
-            </button>
-          )}
+        <span className="hint">{done !== null ? `Uploaded ${done} of ${files.length}…` : ''}</span>
+        <div className="a-form-foot-r">
+          <button type="button" className="a-btn a-btn-ghost" onClick={onClose} disabled={busy}>
+            {done !== null && !busy ? 'Close' : 'Cancel'}
+          </button>
+          <button type="button" className="a-btn a-btn-primary" disabled={files.length === 0 || busy || done !== null} onClick={() => void handleUpload()}>
+            {busy ? 'Uploading…' : `Upload ${files.length || ''} photo${files.length === 1 ? '' : 's'}`}
+          </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function EditForm({ item, onSave, onClose, onDelete }: {
+  item: GalleryItem;
+  onSave: (item: GalleryItem) => void;
+  onClose: () => void;
+  onDelete: () => void;
+}) {
+  const [caption, setCaption] = useState(item.caption || '');
+  const [isPublished, setIsPublished] = useState(item.isPublished);
+
+  return (
+    <form
+      onSubmit={e => { e.preventDefault(); onSave({ ...item, caption: caption.trim(), isPublished }); }}
+      style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
+    >
+      <div className="a-form-head">
+        <div className="a-form-head-l"><h3>Edit photo</h3></div>
+        <div className="a-form-head-r">
+          <button type="button" className="a-btn a-btn-ghost a-btn-icon" onClick={onClose} aria-label="Close"><IcClose /></button>
+        </div>
+      </div>
+
+      <div className="a-form-body">
+        <div className="a-form-grid">
+          {(item.mediumUrl || item.url) && (
+            <div className="a-field full">
+              <img src={item.mediumUrl || item.url} alt="" style={{ width: '100%', maxHeight: 320, objectFit: 'contain', borderRadius: 8, background: 'var(--bg-2)' }} />
+            </div>
+          )}
+          <div className="a-field full">
+            <label htmlFor="gal-edit-caption">Caption</label>
+            <input id="gal-edit-caption" className="a-input" value={caption} onChange={e => setCaption(e.target.value)} placeholder="What's in the photo?" autoFocus />
+            <span className="a-hint">Not shown on the site; screen readers read it as the photo's description.</span>
+          </div>
+          <div className="a-field full">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', textTransform: 'none', letterSpacing: 0, fontSize: 13 }}>
+              <input type="checkbox" checked={isPublished} onChange={e => setIsPublished(e.target.checked)} />
+              Published (visible on the site)
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div className="a-form-foot">
+        <button type="button" className="a-btn a-btn-ghost a-btn-danger" onClick={onDelete}>
+          <IcTrash /> Delete
+        </button>
         <div className="a-form-foot-r">
           <button type="button" className="a-btn a-btn-ghost" onClick={onClose}>Cancel</button>
-          <button type="submit" className="a-btn a-btn-primary">{item ? 'Save changes' : 'Add photo'}</button>
+          <button type="submit" className="a-btn a-btn-primary">Save</button>
         </div>
       </div>
     </form>

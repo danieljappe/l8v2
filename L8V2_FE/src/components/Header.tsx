@@ -54,7 +54,6 @@ const Header: React.FC = () => {
       // Events platform navigation
       return [
         { name: 'Begivenheder', path: '/events', icon: Calendar },
-        { name: 'Kunstnere', path: '/artists', icon: Users },
         { name: 'Galleri', path: '/gallery', icon: Image },
         { name: 'Om Os', path: '/about', icon: Info },
         { name: 'Kontakt', path: '/contact', icon: Phone },

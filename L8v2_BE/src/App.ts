@@ -28,6 +28,7 @@ import auditLogRoutes from './routes/auditLogRoutes';
 import timelineRoutes from './routes/timelineRoutes';
 import healthRoutes from './routes/healthRoutes';
 import consentRoutes from './routes/consentRoutes';
+import instagramPostRoutes from './routes/instagramPostRoutes';
 import { startConsentRetentionJob } from './jobs/consentRetention';
 import path from 'path';
 
@@ -147,6 +148,7 @@ export function createApp(): Express {
   app.use('/api/audit-logs', auditLogRoutes);
   app.use('/api/timeline', timelineRoutes);
   app.use('/api/consent', consentRoutes);
+  app.use('/api/instagram-posts', instagramPostRoutes);
 
   // Swagger setup
   const swaggerOptions = {

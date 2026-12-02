@@ -11,29 +11,22 @@ import { CONSENT_STORAGE_KEY, CONSENT_VERSION } from '../src/consent/registry';
  * stubbed, so the suite needs neither a database nor internet access.
  */
 
-const EVENT_SLUG = 'e2e-consent-event';
-const MAP_SRC = 'https://www.google.com/maps/embed?pb=!1m18!e2e';
+// The events page shows admin-curated Instagram posts through Instagram's
+// embed iframe, so it is the page with a consent-gated third-party embed.
+const PAGE = '/events';
+const IG_SRC = 'https://www.instagram.com/p/E2Econsent1/embed/';
 
-const event = {
+const instagramPost = {
   id: '11111111-1111-4111-8111-111111111111',
-  title: 'E2E Consent Event',
-  description: 'Fixture',
-  date: '2030-01-01T00:00:00.000Z',
-  startTime: '20:00',
-  endTime: '23:00',
-  imageUrl: '',
-  isActive: true,
-  status: 'upcoming',
-  billettoURL: '',
-  venue: {
-    id: '22222222-2222-4222-8222-222222222222',
-    name: 'Fixture Venue',
-    address: 'Testvej 1',
-    city: '2300 København S',
-    mapEmbedHtml: `<iframe src="${MAP_SRC}" width="600" height="450"></iframe>`,
-  },
-  eventArtists: [],
-  galleryImages: [],
+  url: 'https://www.instagram.com/p/E2Econsent1/',
+  shortcode: 'E2Econsent1',
+  kind: 'p',
+  placement: 'events',
+  sortOrder: 0,
+  isPublished: true,
+  eventId: null,
+  createdAt: '2030-01-01T00:00:00.000Z',
+  updatedAt: '2030-01-01T00:00:00.000Z',
 };
 
 // A stand-in for gtag.js that behaves like it in the one way that matters
@@ -67,7 +60,7 @@ async function setUp(context: BrowserContext, page: Page): Promise<Harness> {
       h.consentPosts.push(route.request().postDataJSON());
       return route.fulfill({ status: 201, json: { ok: true } });
     }
-    if (url.pathname.endsWith(`/api/events/${EVENT_SLUG}`)) return route.fulfill({ json: event });
+    if (url.pathname.endsWith('/api/instagram-posts')) return route.fulfill({ json: [instagramPost] });
     return route.fulfill({ json: [] });
   });
 
@@ -80,7 +73,7 @@ async function setUp(context: BrowserContext, page: Page): Promise<Harness> {
     route.fulfill({ status: 204 }),
   );
   await context.route(
-    /^https:\/\/([\w-]+\.)*(google\.com|spotify\.com|youtube\.com|youtube-nocookie\.com|soundcloud\.com)\//,
+    /^https:\/\/([\w-]+\.)*(google\.com|spotify\.com|youtube\.com|youtube-nocookie\.com|soundcloud\.com|instagram\.com)\//,
     (route) => route.fulfill({ contentType: 'text/html', body: '<html><body>third-party stub</body></html>' }),
   );
 
@@ -95,11 +88,11 @@ const gaCookies = async (context: BrowserContext) =>
 test.describe('Cookie consent', () => {
   test('before any choice: banner shown, site usable, zero third-party requests', async ({ context, page }) => {
     const h = await setUp(context, page);
-    await page.goto(`/events/${EVENT_SLUG}`);
+    await page.goto(PAGE);
 
     await expect(banner(page)).toBeVisible();
-    await expect(page.getByTestId('embed-placeholder-google_maps')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'E2E Consent Event' })).toBeVisible();
+    await expect(page.getByTestId('embed-placeholder-instagram')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Kommende events' })).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     expect(await gaScriptCount(page)).toBe(0);
@@ -154,11 +147,11 @@ test.describe('Cookie consent', () => {
 
   test('"Afvis alle" loads nothing and records the refusal', async ({ context, page }) => {
     const h = await setUp(context, page);
-    await page.goto(`/events/${EVENT_SLUG}`);
+    await page.goto(PAGE);
     await banner(page).getByRole('button', { name: 'Afvis alle' }).click();
 
     await expect(banner(page)).toBeHidden();
-    await expect(page.getByTestId('embed-placeholder-google_maps')).toBeVisible();
+    await expect(page.getByTestId('embed-placeholder-instagram')).toBeVisible();
     await page.waitForLoadState('networkidle');
 
     expect(await gaScriptCount(page)).toBe(0);
@@ -169,12 +162,12 @@ test.describe('Cookie consent', () => {
     ]);
   });
 
-  test('"Accepter alle" loads GA and the map embed', async ({ context, page }) => {
+  test('"Accepter alle" loads GA and the Instagram embed', async ({ context, page }) => {
     const h = await setUp(context, page);
-    await page.goto(`/events/${EVENT_SLUG}`);
+    await page.goto(PAGE);
     await banner(page).getByRole('button', { name: 'Accepter alle' }).click();
 
-    await expect(page.locator(`iframe[src="${MAP_SRC}"]`)).toBeAttached();
+    await expect(page.locator(`iframe[src="${IG_SRC}"]`)).toBeAttached();
     await expect.poll(() => gaScriptCount(page)).toBe(1);
     await expect.poll(() => page.evaluate(() => (window as unknown as { __gaStubLoaded?: boolean }).__gaStubLoaded)).toBe(true);
     expect(h.thirdParty.some((u) => u.includes('googletagmanager.com'))).toBe(true);
@@ -183,10 +176,10 @@ test.describe('Cookie consent', () => {
 
   test('"Vis indhold" on a placeholder loads that embed without enabling statistics', async ({ context, page }) => {
     const h = await setUp(context, page);
-    await page.goto(`/events/${EVENT_SLUG}`);
-    await page.getByTestId('embed-placeholder-google_maps').getByRole('button', { name: 'Vis indhold' }).click();
+    await page.goto(PAGE);
+    await page.getByTestId('embed-placeholder-instagram').getByRole('button', { name: 'Vis indhold' }).click();
 
-    await expect(page.locator(`iframe[src="${MAP_SRC}"]`)).toBeAttached();
+    await expect(page.locator(`iframe[src="${IG_SRC}"]`)).toBeAttached();
     await page.waitForLoadState('networkidle');
     expect(await gaScriptCount(page)).toBe(0);
     expect(h.thirdParty.some((u) => u.includes('googletagmanager.com'))).toBe(false);
@@ -195,9 +188,9 @@ test.describe('Cookie consent', () => {
   test('withdrawing via the footer removes GA, deletes _ga cookies and re-blocks embeds', async ({ context, page }) => {
     const h = await setUp(context, page);
     await seedConsent(page, { statistics: true, externalMedia: true });
-    await page.goto(`/events/${EVENT_SLUG}`);
+    await page.goto(PAGE);
 
-    await expect(page.locator(`iframe[src="${MAP_SRC}"]`)).toBeAttached();
+    await expect(page.locator(`iframe[src="${IG_SRC}"]`)).toBeAttached();
     await expect.poll(() => gaCookies(context)).toEqual(expect.arrayContaining(['_ga', '_ga_7PW96SVNBD']));
 
     await page.getByRole('contentinfo').getByRole('button', { name: 'Cookie-indstillinger' }).click();
@@ -212,7 +205,7 @@ test.describe('Cookie consent', () => {
       banner(page).getByRole('button', { name: 'Afvis alle' }).click(),
     ]);
 
-    await expect(page.getByTestId('embed-placeholder-google_maps')).toBeVisible();
+    await expect(page.getByTestId('embed-placeholder-instagram')).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(await gaCookies(context)).toEqual([]);
     expect(await gaScriptCount(page)).toBe(0);
@@ -224,10 +217,10 @@ test.describe('Cookie consent', () => {
   test('a choice made under an older CONSENT_VERSION re-prompts and is not applied', async ({ context, page }) => {
     const h = await setUp(context, page);
     await seedConsent(page, { statistics: true, externalMedia: true, version: CONSENT_VERSION - 1 });
-    await page.goto(`/events/${EVENT_SLUG}`);
+    await page.goto(PAGE);
 
     await expect(banner(page)).toBeVisible();
-    await expect(page.getByTestId('embed-placeholder-google_maps')).toBeVisible();
+    await expect(page.getByTestId('embed-placeholder-instagram')).toBeVisible();
     await page.waitForLoadState('networkidle');
     expect(await gaScriptCount(page)).toBe(0);
     expect(h.thirdParty).toEqual([]);
@@ -268,7 +261,7 @@ test.describe('Privacy policy page', () => {
     const table = page.getByTestId('cookie-table');
     await expect(table).toContainText('_ga');
     await expect(table).toContainText(CONSENT_STORAGE_KEY);
-    await expect(table).toContainText('Google Maps');
+    await expect(table).toContainText('Instagram');
     await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Privatlivspolitik' })).toBeVisible();
   });
 });

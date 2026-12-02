@@ -11,6 +11,7 @@ import { BillettoEventData } from '../models/BillettoEventData';
 import { EventTimelineItem } from '../models/EventTimelineItem';
 import { TimelineSlotArtist } from '../models/TimelineSlotArtist';
 import { ConsentRecord } from '../models/ConsentRecord';
+import { InstagramPost } from '../models/InstagramPost';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 
@@ -64,6 +65,7 @@ export const AppDataSource = new DataSource({
     EventTimelineItem,
     TimelineSlotArtist,
     ConsentRecord,
+    InstagramPost,
   ],
   migrations: [
     isProduction 

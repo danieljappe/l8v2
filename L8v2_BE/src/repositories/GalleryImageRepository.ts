@@ -16,13 +16,23 @@ export class GalleryImageRepository extends BaseRepository<GalleryImage> {
     await repo.delete({ eventId });
   }
 
-  /** Images for an event ordered by createdAt ASC (used by ?eventId=&limit=). */
+  /** Published images for an event ordered by createdAt ASC (used by ?eventId=&limit=). */
   async findByEventOrdered(eventId: string, take?: number): Promise<GalleryImage[]> {
     return this.repository.find({
-      where: { eventId },
+      where: { eventId, isPublished: true },
       order: { createdAt: 'ASC' },
       take
     });
+  }
+
+  /** Public gallery: published photos only, newest first. */
+  async findPublished(): Promise<GalleryImage[]> {
+    return this.repository.find({ where: { isPublished: true }, order: { createdAt: 'DESC' } });
+  }
+
+  /** Admin listing: everything, newest first. */
+  async findAllNewestFirst(): Promise<GalleryImage[]> {
+    return this.repository.find({ order: { createdAt: 'DESC' } });
   }
 
   async mergeAndSave(id: string, data: DeepPartial<GalleryImage>): Promise<GalleryImage | null> {

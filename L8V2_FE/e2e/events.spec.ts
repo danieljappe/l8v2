@@ -1,59 +1,81 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { seedConsent } from './helpers/consent';
 
-// Record a reject-all choice so the consent banner doesn't cover elements
-// (and nothing third-party loads during unrelated tests).
-test.beforeEach(async ({ page }) => {
-  await seedConsent(page);
+/**
+ * The events page lists admin-curated Instagram posts (placement "events").
+ * The API is mocked for /api/instagram-posts so each partition — no posts,
+ * one post, several posts — can be tested without database fixtures.
+ */
+
+const post = (n: number) => ({
+  id: `00000000-0000-4000-8000-00000000000${n}`,
+  url: `https://www.instagram.com/p/E2Epost000${n}/`,
+  shortcode: `E2Epost000${n}`,
+  kind: 'p',
+  placement: 'events',
+  sortOrder: n,
+  isPublished: true,
+  eventId: null,
+  createdAt: '2030-01-01T00:00:00.000Z',
+  updatedAt: '2030-01-01T00:00:00.000Z',
 });
 
-// ─── Events listing page (EQ: page renders) ───────────────────────────────────
+async function mockPosts(page: Page, posts: unknown[]) {
+  await page.route(/\/api\/instagram-posts(\?|$)/, (route) => route.fulfill({ json: posts }));
+  // Never reach the real Instagram from tests.
+  await page.route(/^https:\/\/www\.instagram\.com\//, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<html><body>instagram stub</body></html>' }),
+  );
+}
 
-test.describe('GET /events — events listing page (EQ)', () => {
-  test('renders the /events page without crashing', async ({ page }) => {
+test.describe('Events page — Instagram announcements', () => {
+  test('shows the "Kommende events" heading', async ({ page }) => {
+    await seedConsent(page);
+    await mockPosts(page, []);
     await page.goto('/events');
-    await expect(page).toHaveURL(/\/events/);
-    // Page must not show an unhandled error boundary
-    await expect(page.locator('body')).not.toContainText('Something went wrong');
+    await expect(page.getByRole('heading', { level: 1, name: 'Kommende events' })).toBeVisible();
+  });
+
+  test('no posts (EQ: empty) shows the follow-us state', async ({ page }) => {
+    await seedConsent(page);
+    await mockPosts(page, []);
+    await page.goto('/events');
+    await expect(page.getByTestId('events-empty')).toBeVisible();
+    await expect(page.getByTestId('events-empty').getByRole('link', { name: /@aldrigl8/ })).toBeVisible();
+  });
+
+  test('before consent each post is a placeholder and no iframe loads', async ({ page }) => {
+    await seedConsent(page); // reject all
+    await mockPosts(page, [post(1), post(2)]);
+    await page.goto('/events');
+    await expect(page.getByTestId('embed-placeholder-instagram')).toHaveCount(2);
+    await expect(page.locator('iframe')).toHaveCount(0);
+    // The placeholder still offers a plain link to the post.
+    await expect(page.getByRole('link', { name: 'Se opslaget på Instagram' }).first())
+      .toHaveAttribute('href', 'https://www.instagram.com/p/E2Epost0001/');
+  });
+
+  test('with consent, posts render as Instagram embeds in admin order', async ({ page }) => {
+    await seedConsent(page, { externalMedia: true });
+    await mockPosts(page, [post(1), post(2), post(3)]);
+    await page.goto('/events');
+    const frames = page.locator('[data-testid="events-posts"] iframe');
+    await expect(frames).toHaveCount(3);
+    await expect(frames.nth(0)).toHaveAttribute('src', 'https://www.instagram.com/p/E2Epost0001/embed/');
+    await expect(frames.nth(2)).toHaveAttribute('src', 'https://www.instagram.com/p/E2Epost0003/embed/');
+  });
+
+  test('lists no past events', async ({ page }) => {
+    await seedConsent(page);
+    await mockPosts(page, []);
+    await page.goto('/events');
+    await expect(page.getByText(/Afsluttet|Se Opsummering/)).toHaveCount(0);
   });
 
   test('navigates from home to /events', async ({ page }) => {
-    // Navigate to /home (not /) to bypass the PlatformChoice screen shown at root
+    await seedConsent(page);
     await page.goto('/home');
-    const eventsLink = page.locator('a[href="/events"]').first();
-    await eventsLink.click();
-    await expect(page).toHaveURL(/\/events/);
-  });
-});
-
-// ─── Event detail page (EQ: navigation, BVA: unknown slug) ───────────────────
-
-test.describe('GET /events/:eventName — event detail page', () => {
-  test('navigates to the first event detail page and shows a heading (EQ: valid slug)', async ({ page }) => {
-    await page.goto('/events');
-
-    // Click the first clickable event link if any exist; otherwise skip gracefully
-    const firstLink = page.locator('a[href^="/events/"]').first();
-    const count = await firstLink.count();
-    if (count === 0) {
-      test.skip(); // No events in dev DB — cannot test navigation
-    }
-
-    const href = await firstLink.getAttribute('href');
-    await firstLink.click();
-    await expect(page).toHaveURL(new RegExp(href ?? '/events/'));
-    // The detail page must render at least one heading
-    await expect(page.locator('h1, h2').first()).toBeVisible();
-  });
-
-  test('renders a not-found state for an unknown event slug (BVA: invalid slug class)', async ({ page }) => {
-    await page.goto('/events/this-event-absolutely-does-not-exist-xyz9999');
-    // Either a 404 message or a "not found" component must appear
-    // The app may render "Event not found" or similar
-    await expect(
-      page.getByText(/not found|event not found|no event/i).or(page.locator('[data-testid="not-found"]'))
-    ).toBeVisible({ timeout: 5000 }).catch(() => {
-      // Fallback: page simply renders without crashing is acceptable
-    });
+    await page.locator('a[href="/events"]').first().click();
+    await expect(page).toHaveURL(/\/events$/);
   });
 });
