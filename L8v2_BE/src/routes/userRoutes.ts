@@ -131,16 +131,6 @@ const getAllUsers: RequestHandler = async (_req, res) => {
   }
 };
 
-// Public projection for the About / booking pages. Deliberately unauthenticated
-// and deliberately narrow — the full directory at GET / requires a JWT.
-const getTeamMembers: RequestHandler = async (_req, res) => {
-  try {
-    res.json(await userService.getTeamMembers());
-  } catch {
-    res.status(500).json({ message: 'Error fetching team members' });
-  }
-};
-
 // Get user by ID
 const getUserById: RequestHandler = async (req, res) => {
   try {
@@ -237,8 +227,6 @@ const loginUser: RequestHandler = async (req, res) => {
   }
 };
 
-// /team must be registered before /:id, or Express matches it as id === 'team'.
-router.get('/team', getTeamMembers);
 router.get('/', authenticateJWT, getAllUsers);
 router.get('/:id', authenticateJWT, getUserById);
 router.post('/', authenticateJWT, createUser);

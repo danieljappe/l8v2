@@ -22,17 +22,6 @@ export interface SafeUser {
   updatedAt: Date;
 }
 
-/** Fields safe to expose publicly on the About / booking pages. */
-export interface TeamMember {
-  id: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phoneNumber?: string;
-  imageUrl?: string;
-  role?: string;
-}
-
 export function toSafeUser(user: User): SafeUser {
   return {
     id: user.id,
@@ -49,24 +38,4 @@ export function toSafeUser(user: User): SafeUser {
 
 export function toSafeUsers(users: User[]): SafeUser[] {
   return users.map(toSafeUser);
-}
-
-/**
- * Public team-member projection. Deliberately omits createdAt/updatedAt as well
- * as the hash: the About page only needs identity and contact details.
- */
-export function toTeamMember(user: User): TeamMember {
-  return {
-    id: user.id,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    email: user.email,
-    phoneNumber: user.phoneNumber,
-    imageUrl: user.imageUrl,
-    role: user.role,
-  };
-}
-
-export function toTeamMembers(users: User[]): TeamMember[] {
-  return users.map(toTeamMember);
 }

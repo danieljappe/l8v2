@@ -1,12 +1,26 @@
 import { Event } from '../models/Event';
 import { Venue } from '../models/Venue';
 import { BaseRepository } from './BaseRepository';
-import { MoreThanOrEqual, LessThan, DeepPartial } from 'typeorm';
+import { MoreThanOrEqual, LessThan, Not, DeepPartial } from 'typeorm';
 
 // Relations hydrated for the full event response shape (used by list + by-id reads).
 const EVENT_RELATIONS = ['venue', 'eventArtists', 'eventArtists.artist', 'galleryImages', 'billettoData'];
 // First fetch on update omits billettoData (matches the original route behaviour).
 const EVENT_UPDATE_RELATIONS = ['venue', 'eventArtists', 'eventArtists.artist', 'galleryImages'];
+
+/**
+ * Midnight today, server time. Event dates are stored at 00:00 with the start
+ * time in a separate column, so comparing against "now" would drop tonight's
+ * event from the upcoming list as soon as the day began.
+ */
+export function startOfToday(now: Date = new Date()): Date {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+/** What the public site may list: published and not cancelled. */
+const PUBLIC_WHERE = { isActive: true, status: Not('cancelled') };
 
 export class EventRepository extends BaseRepository<Event> {
   constructor() {
@@ -19,7 +33,7 @@ export class EventRepository extends BaseRepository<Event> {
 
   async findUpcomingWithRelations(take?: number): Promise<Event[]> {
     return this.repository.find({
-      where: { date: MoreThanOrEqual(new Date()) },
+      where: { ...PUBLIC_WHERE, date: MoreThanOrEqual(startOfToday()) },
       relations: EVENT_RELATIONS,
       order: { date: 'ASC' },
       take,
@@ -28,7 +42,7 @@ export class EventRepository extends BaseRepository<Event> {
 
   async findPastWithRelations(take?: number): Promise<Event[]> {
     return this.repository.find({
-      where: { date: LessThan(new Date()) },
+      where: { ...PUBLIC_WHERE, date: LessThan(startOfToday()) },
       relations: EVENT_RELATIONS,
       order: { date: 'DESC' },
       take,

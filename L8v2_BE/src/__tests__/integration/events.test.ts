@@ -321,6 +321,37 @@ describe('GET /api/events — filters', () => {
     expect(titles).not.toContain('Future Fest');
   });
 
+  it('?upcoming=true hides drafts and cancelled events, ?past=true too', async () => {
+    for (const extra of [
+      { title: 'Draft Fest', isActive: false },
+      { title: 'Cancelled Fest', status: 'cancelled' },
+    ]) {
+      await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ description: 'x', date: '2099-02-01', startTime: '20:00', ...extra });
+    }
+    const upcoming = (await request(app).get('/api/events?upcoming=true')).body.map((e: { title: string }) => e.title);
+    expect(upcoming).not.toContain('Draft Fest');
+    expect(upcoming).not.toContain('Cancelled Fest');
+    // Admin's unfiltered list still has them.
+    const all = (await request(app).get('/api/events')).body.map((e: { title: string }) => e.title);
+    expect(all).toEqual(expect.arrayContaining(['Draft Fest', 'Cancelled Fest']));
+  });
+
+  it("?upcoming=true keeps today's event all day (BVA: date = today)", async () => {
+    const today = new Date();
+    const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Tonight Fest', description: 'x', date: ymd, startTime: '23:00' });
+    const upcoming = (await request(app).get('/api/events?upcoming=true')).body.map((e: { title: string }) => e.title);
+    const past = (await request(app).get('/api/events?past=true')).body.map((e: { title: string }) => e.title);
+    expect(upcoming).toContain('Tonight Fest');
+    expect(past).not.toContain('Tonight Fest');
+  });
+
   it('?upcoming=true&limit=1 caps the number of rows', async () => {
     const res = await request(app).get('/api/events?upcoming=true&limit=1');
     expect(res.status).toBe(200);

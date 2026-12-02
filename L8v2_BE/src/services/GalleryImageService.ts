@@ -21,9 +21,15 @@ export class GalleryImageService {
     this.eventRepository = new EventRepository();
   }
 
+  /** Public listing: published images only (drafts stay in admin). */
   async getAllImages(eventId?: string, take?: number): Promise<GalleryImage[]> {
     if (eventId) return this.galleryImageRepository.findByEventOrdered(eventId, take);
-    return this.galleryImageRepository.findAll();
+    return this.galleryImageRepository.findPublished();
+  }
+
+  /** Admin listing: drafts included. */
+  async getAllImagesForAdmin(): Promise<GalleryImage[]> {
+    return this.galleryImageRepository.findAllNewestFirst();
   }
 
   async getImageById(id: string): Promise<GalleryImage | null> {

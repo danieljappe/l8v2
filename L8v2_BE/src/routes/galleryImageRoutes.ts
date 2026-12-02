@@ -17,7 +17,7 @@ const galleryImageService = new GalleryImageService();
  *     description: Gallery image management
  * /api/gallery:
  *   get:
- *     summary: Retrieve a list of gallery images
+ *     summary: Published gallery images, newest first (drafts are only in /api/gallery/all)
  *     tags: [Gallery]
  *     responses:
  *       200:
@@ -92,7 +92,7 @@ const galleryImageService = new GalleryImageService();
  *         description: Gallery image not found
  */
 
-// Get all gallery images
+// Get published gallery images
 // Optional query params:
 //   ?eventId=<uuid>   — only images for that event, ordered by createdAt ASC,
 //                       uses IDX_gallery_image_eventId_createdAt
@@ -104,6 +104,15 @@ const getAllGalleryImages: RequestHandler = async (req, res) => {
     const eventFilter = typeof eventId === 'string' ? eventId : undefined;
     const images = await galleryImageService.getAllImages(eventFilter, take);
     res.json(images);
+  } catch {
+    res.status(500).json({ message: 'Error fetching gallery images' });
+  }
+};
+
+// Every image, drafts included (admin)
+const getAllGalleryImagesForAdmin: RequestHandler = async (_req, res) => {
+  try {
+    res.json(await galleryImageService.getAllImagesForAdmin());
   } catch {
     res.status(500).json({ message: 'Error fetching gallery images' });
   }
@@ -189,8 +198,13 @@ const uploadGalleryImage: RequestHandler = async (req, res) => {
       return res.status(400).json({ message: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.' });
     }
 
-    // Make title/description optional - use filename as fallback
-    const description = req.body.description || req.file.originalname;
+    // Optional caption. It is the photo's alt text on the site, so a camera
+    // filename ("IMG_1234.jpg") is worse than none: leave it empty instead.
+    const description = typeof req.body.description === 'string' && req.body.description.trim()
+      ? req.body.description.trim()
+      : undefined;
+    // Published unless the admin explicitly uploads as a draft.
+    const isPublished = req.body.isPublished !== 'false';
 
     // Validate category
     const allowedCategories = ['event', 'venue', 'artist', 'other'];
@@ -213,8 +227,8 @@ const uploadGalleryImage: RequestHandler = async (req, res) => {
       url: filePath,
       caption: description,
       category: category,
-      photographer: req.body.uploadedBy || 'Admin',
-      isPublished: true,
+      photographer: req.body.uploadedBy || undefined,
+      isPublished,
     });
 
     if (result.status === 'invalid_event') {
@@ -258,7 +272,9 @@ const isDevelopment = process.env.NODE_ENV === 'development' || !process.env.NOD
 const LOCALHOST_V4_MAPPED = '::ffff:127.0.0.1';
 const uploadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: isDevelopment ? 200 : 50, // More lenient in development (200 vs 50 in production)
+  // A night's photos are uploaded in one go, one request per file, by an
+  // authenticated admin: 50 per 15 min was below a single event's batch.
+  max: isDevelopment ? 500 : 300,
   message: 'Too many upload requests from this IP, please try again after 15 minutes',
   skip: (req: express.Request, _res: express.Response) => {
     if (isDevelopment) {
@@ -273,6 +289,7 @@ const uploadLimiter = rateLimit({
 });
 
 router.get('/', getAllGalleryImages);
+router.get('/all', authenticateJWT, getAllGalleryImagesForAdmin);
 router.get('/:id', getGalleryImageById);
 router.post('/', authenticateJWT, createGalleryImage);
 router.post('/upload', authenticateJWT, uploadLimiter, uploadSingle, handleUploadError, uploadGalleryImage);

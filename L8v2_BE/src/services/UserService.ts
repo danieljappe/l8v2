@@ -1,7 +1,6 @@
 import { DeepPartial } from 'typeorm';
 import { User } from '../models/User';
 import { UserRepository } from '../repositories/UserRepository';
-import { TeamMember, toTeamMembers } from '../utils/userDto';
 import bcrypt from 'bcryptjs';
 
 export type CreateUserResult =
@@ -22,14 +21,6 @@ export class UserService {
 
   async getAllUsers(): Promise<User[]> {
     return this.userRepository.findAll();
-  }
-
-  /**
-   * Public projection for the About / booking pages. Name, role, photo and
-   * contact details only — these are already published on the website.
-   */
-  async getTeamMembers(): Promise<TeamMember[]> {
-    return toTeamMembers(await this.userRepository.findAll());
   }
 
   async getUserById(id: string): Promise<User | null> {
