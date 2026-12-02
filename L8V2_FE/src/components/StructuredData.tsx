@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React from 'react';
-import { slugify } from '../utils/slugUtils';
+import { INSTAGRAM_PROFILE_URL } from '../config/social';
 
 interface StructuredDataProps {
   data: Record<string, unknown>;
@@ -27,13 +27,14 @@ export const createOrganizationSchema = () => ({
   "image": "https://l8events.dk/l8logo.webp",
   "description": "L8 Events skaber events med fokus på vækstlaget i dansk musik og agerer som booker for spirrende artister. Kom for koncerterne, bliv for festen. Dont be L8!",
   "sameAs": [
-    "https://www.facebook.com/l8events",
-    "https://www.instagram.com/l8events",
-    "https://soundcloud.com/l8events"
+    INSTAGRAM_PROFILE_URL,
+    "https://www.facebook.com/profile.php?id=61556066605549",
+    "https://www.tiktok.com/@aldrigl8"
   ],
   "contactPoint": {
     "@type": "ContactPoint",
-    "telephone": "+45-XX-XX-XX-XX",
+    "telephone": "+45-50-52-22-93",
+    "email": "kontaktl8@outlook.dk",
     "contactType": "customer service",
     "availableLanguage": ["Danish", "English"]
   },
@@ -41,43 +42,6 @@ export const createOrganizationSchema = () => ({
     "@type": "PostalAddress",
     "addressCountry": "DK"
   }
-});
-
-interface SchemaEvent {
-  title: string;
-  description?: string;
-  startDate?: string;
-  endDate?: string;
-  venue?: { name?: string; address?: string };
-  isBookable?: boolean;
-  image?: string;
-}
-
-export const createEventSchema = (event: SchemaEvent) => ({
-  "@context": "https://schema.org",
-  "@type": "Event",
-  "name": event.title,
-  "description": event.description,
-  "startDate": event.startDate,
-  "endDate": event.endDate,
-  "location": {
-    "@type": "Place",
-    "name": event.venue?.name || "TBA",
-    "address": event.venue?.address || "TBA"
-  },
-  "organizer": {
-    "@type": "Organization",
-    "name": "L8 Events",
-    "url": "https://l8events.dk"
-  },
-  "offers": event.isBookable ? {
-    "@type": "Offer",
-    "url": `https://l8events.dk/events/${slugify(event.title)}`,
-    "price": "0",
-    "priceCurrency": "DKK",
-    "availability": "https://schema.org/InStock"
-  } : undefined,
-  "image": event.image ? `https://l8events.dk/uploads/events/${event.image}` : "https://l8events.dk/l8logo.webp"
 });
 
 interface SchemaArtist {
@@ -160,12 +124,7 @@ export const createWebSiteSchema = () => ({
   "@type": "WebSite",
   "name": "L8 Events",
   "url": "https://l8events.dk",
-  "description": "L8 Events skaber events med fokus på vækstlaget i dansk musik og agerer som booker for spirrende artister. Kom for koncerterne, bliv for festen. Dont be L8!",
-  "potentialAction": {
-    "@type": "SearchAction",
-    "target": "https://l8events.dk/search?q={search_term_string}",
-    "query-input": "required name=search_term_string"
-  }
+  "description": "L8 Events skaber events med fokus på vækstlaget i dansk musik og agerer som booker for spirrende artister. Kom for koncerterne, bliv for festen. Dont be L8!"
 });
 
 // Create BreadcrumbList for navigation breadcrumbs in Google search results

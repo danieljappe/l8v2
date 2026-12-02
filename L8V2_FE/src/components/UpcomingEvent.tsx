@@ -6,7 +6,6 @@ import ArtistModal from './ArtistModal';
 import LoadingSpinner from './LoadingSpinner';
 import { useUpcomingEvents } from '../hooks/useApi';
 import type { Artist } from '../services/api';
-import { slugify } from '../utils/slugUtils';
 
 const UpcomingEvent: React.FC = () => {
   const [selectedArtist, setSelectedArtist] = useState<Artist | null>(null);
@@ -50,7 +49,7 @@ const UpcomingEvent: React.FC = () => {
     e.preventDefault();
     e.stopPropagation();
     if (upcomingEvent) {
-      void navigate(`/events/${slugify(upcomingEvent.title)}`, { replace: true });
+      void navigate('/events');
     }
   };
 
@@ -58,7 +57,7 @@ const UpcomingEvent: React.FC = () => {
   if (eventsLoading || artistsLoading) {
     return (
       <section id="events" className="min-h-screen flex items-center justify-center p-4 snap-start pt-20">
-        <LoadingSpinner size="lg" text="Loading upcoming events..." />
+        <LoadingSpinner size="lg" text="Henter næste event…" />
       </section>
     );
   }
@@ -68,12 +67,12 @@ const UpcomingEvent: React.FC = () => {
     return (
       <section id="events" className="min-h-screen flex items-center justify-center p-4 snap-start pt-20">
         <div className="text-center">
-          <p className="text-red-400 mb-4">Failed to load events</p>
+          <p className="text-red-400 mb-4">Kunne ikke hente næste event</p>
           <button 
             onClick={() => window.location.reload()}
             className="bg-l8-blue hover:bg-l8-blue-dark text-white px-4 py-2 rounded-lg"
           >
-            Retry
+            Prøv igen
           </button>
         </div>
       </section>
@@ -201,7 +200,7 @@ const UpcomingEvent: React.FC = () => {
                       className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-l8-blue to-l8-blue-light rounded-full mb-2 sm:mb-3 mx-auto overflow-hidden"
                     >
                       <img 
-                        src={artist.image || 'https://images.pexels.com/photos/1190298/pexels-photo-1190298.jpeg?auto=compress&cs=tinysrgb&w=300'} 
+                        src={artist.imageUrl || '/l8logo_nobackground.webp'} 
                         alt={artist.name}
                         className="w-full h-full object-cover"
                       />

@@ -80,14 +80,15 @@ class ApiClient {
         throw new Error('Authentication failed. Please login again.');
       }
 
-      // Handle network errors - but allow 400 responses to be processed for detailed error messages
-      if (!response.ok && response.status !== 401 && response.status !== 403 && response.status !== 400) {
+      // Handle network errors - but allow 400/409 responses to be processed for detailed error messages
+      const hasClientMessage = response.status === 400 || response.status === 409;
+      if (!response.ok && response.status !== 401 && response.status !== 403 && !hasClientMessage) {
         console.error('API Error:', response.status, response.statusText);
         throw new Error(`Server error: ${response.status} ${response.statusText}`);
       }
 
-      // For 400 responses, we want to extract the error message from the response body
-      if (response.status === 400) {
+      // For 400/409 responses, we want to extract the error message from the response body
+      if (hasClientMessage) {
         try {
           const errorData = await response.json();
           // Return the error details so the frontend can handle them properly
@@ -287,6 +288,24 @@ export interface GalleryImage {
   updatedAt: string;
 }
 
+export type InstagramPlacement = 'events' | 'about';
+
+export interface InstagramPost {
+  id: string;
+  url: string;
+  shortcode: string;
+  kind: 'p' | 'reel';
+  placement: InstagramPlacement;
+  sortOrder: number;
+  isPublished: boolean;
+  eventId?: string | null;
+  event?: Pick<Event, 'id' | 'title' | 'date'> | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type InstagramPostInput = Partial<Pick<InstagramPost, 'url' | 'placement' | 'sortOrder' | 'isPublished' | 'eventId'>>;
+
 export interface ContactMessage {
   id: string;
   name: string;
@@ -308,16 +327,6 @@ export interface ContactMessage {
 }
 
 
-/** Public projection served by GET /users/team — no timestamps, no credentials. */
-export interface TeamMember {
-  id: string;
-  email: string;
-  firstName?: string;
-  lastName?: string;
-  phoneNumber?: string;
-  imageUrl?: string;
-  role?: string;
-}
 
 export interface User {
   id: string;
@@ -351,7 +360,6 @@ export const apiService = {
   // Events
   getEvents: () => apiClient.get<Event[]>('/events'),
   getUpcomingEvents: (limit?: number) => apiClient.get<Event[]>(`/events?upcoming=true${limit ? `&limit=${limit}` : ''}`),
-  getPastEvents: (limit?: number) => apiClient.get<Event[]>(`/events?past=true${limit ? `&limit=${limit}` : ''}`),
   getEvent: (nameOrId: string) => apiClient.get<Event>(`/events/${nameOrId}`),
   createEvent: (event: Partial<Event>) => apiClient.post<Event>('/events', event),
   updateEvent: (id: string, event: Partial<Event>) => apiClient.put<Event>(`/events/${id}`, event),
@@ -366,12 +374,19 @@ export const apiService = {
 
   // Gallery
   getGalleryImages: () => apiClient.get<GalleryImage[]>('/gallery'),
-  getGalleryImagesByEvent: (eventId: string, limit?: number) =>
-    apiClient.get<GalleryImage[]>(`/gallery?eventId=${encodeURIComponent(eventId)}${limit ? `&limit=${limit}` : ''}`),
+  /** Admin: drafts included. */
+  getAllGalleryImagesForAdmin: () => apiClient.get<GalleryImage[]>('/gallery/all'),
   getGalleryImage: (id: string) => apiClient.get<GalleryImage>(`/gallery/${id}`),
-  createGalleryImage: (image: Partial<GalleryImage>) => apiClient.post<GalleryImage>('/gallery', image),
   updateGalleryImage: (id: string, image: Partial<GalleryImage>) => apiClient.put<GalleryImage>(`/gallery/${id}`, image),
   deleteGalleryImage: (id: string) => apiClient.delete<null>(`/gallery/${id}`),
+
+  // Instagram posts
+  getInstagramPosts: (placement: InstagramPlacement, limit?: number) =>
+    apiClient.get<InstagramPost[]>(`/instagram-posts?placement=${placement}${limit ? `&limit=${limit}` : ''}`),
+  getAllInstagramPosts: () => apiClient.get<InstagramPost[]>('/instagram-posts/all'),
+  createInstagramPost: (post: InstagramPostInput) => apiClient.post<InstagramPost>('/instagram-posts', post),
+  updateInstagramPost: (id: string, post: InstagramPostInput) => apiClient.put<InstagramPost>(`/instagram-posts/${id}`, post),
+  deleteInstagramPost: (id: string) => apiClient.delete<null>(`/instagram-posts/${id}`),
 
   // Contact
   getContactMessages: () => apiClient.get<ContactMessage[]>('/contact'),
@@ -381,12 +396,10 @@ export const apiService = {
   deleteContactMessage: (id: string) => apiClient.delete<null>(`/contact/${id}`),
 
   // Users
-  // getUsers/getUser require a bearer token — admin surfaces only. Public pages
-  // must use getTeamMembers, or the 401 handler above will bounce anonymous
-  // visitors to /login.
+  // Admin only: these require a bearer token, and the 401 handler above would
+  // bounce an anonymous visitor to /login.
   getUsers: () => apiClient.get<User[]>('/users'),
   getUser: (id: string) => apiClient.get<User>(`/users/${id}`),
-  getTeamMembers: () => apiClient.get<TeamMember[]>('/users/team'),
   updateUser: (id: string, user: Partial<User>) => apiClient.put<User>(`/users/${id}`, user),
   changePassword: (id: string, payload: { currentPassword: string; newPassword: string }) =>
     apiClient.put<{ message: string }>(`/users/${id}/password`, payload),
@@ -398,14 +411,6 @@ export const apiService = {
   // Billetto
   syncBilletto: () => apiClient.post<{ total: number; linked: number; unlinked: number; errors: string[] }>('/billetto/sync', {}),
 
-  // Stats
-  getStats: () => apiClient.get<{
-    eventCount: number;
-    venueCount: number;
-    bookableArtistCount: number;
-    genreCount: number;
-    totalEventArtists: number;
-  }>('/stats'),
 
   // Event Artists
   getEventArtists: () => apiClient.get<EventArtist[]>('/event-artists'),
@@ -414,25 +419,15 @@ export const apiService = {
 
   // Gallery image upload
   uploadGalleryImage: async (file: File, metadata?: {
-    title?: string;
+    /** Stored as the caption, used as the photo's alt text. */
     description?: string;
-    category?: string;
-    tags?: string[];
-    uploadedBy?: string;
-    eventId?: string;
-  }) => {
+    isPublished?: boolean;
+  }): Promise<{ galleryImage: GalleryImage }> => {
     const formData = new FormData();
     formData.append('image', file);
-    
-    if (metadata) {
-      if (metadata.title) formData.append('title', metadata.title);
-      if (metadata.description) formData.append('description', metadata.description);
-      if (metadata.category) formData.append('category', metadata.category);
-      if (metadata.tags) formData.append('tags', JSON.stringify(metadata.tags));
-      if (metadata.uploadedBy) formData.append('uploadedBy', metadata.uploadedBy);
-      if (metadata.eventId) formData.append('eventId', metadata.eventId);
-    }
-    
+    if (metadata?.description) formData.append('description', metadata.description);
+    if (metadata?.isPublished !== undefined) formData.append('isPublished', String(metadata.isPublished));
+
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
     const headers: Record<string, string> = token ? { 'Authorization': `Bearer ${token}` } : {};
     const response = await fetch(`${API_BASE_URL}/gallery/upload`, {
@@ -441,9 +436,10 @@ export const apiService = {
       headers,
     });
     if (!response.ok) {
-      throw new Error('Image upload failed');
+      const body = await response.json().catch(() => null) as { message?: string } | null;
+      throw new Error(body?.message || `Upload failed (${response.status})`);
     }
-    return response.json();
+    return transformApiResponse(await response.json());
   },
 
   // Audit logs (admin-only)

@@ -13,25 +13,6 @@ const API_BASE_URL = process.env.VITE_API_URL || 'https://l8events.dk/api';
 // CI when building with Booking enabled.
 const BOOKING_ENABLED = process.env.VITE_BOOKING_ENABLED === 'true';
 
-// Slugify function to convert event titles to URL-friendly slugs
-function slugify(text) {
-  if (!text) return '';
-  return text
-    .toString()
-    .toLowerCase()
-    .replace(/æ/g, 'ae')
-    .replace(/ø/g, 'oe')
-    .replace(/å/g, 'aa')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
-    .replace(/\s+/g, '-')
-    .replace(/_/g, '-')
-    .replace(/[^\w\-]+/g, '')
-    .replace(/\-\-+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '');
-}
-
 // Wait for API to be available (useful during deployment)
 const waitForAPI = async (maxWaitTime = 30000, checkInterval = 2000) => {
   const startTime = Date.now();
@@ -170,11 +151,6 @@ const generateSitemap = async () => {
       priority: 0.9
     },
     {
-      url: '/artists',
-      changefreq: 'weekly',
-      priority: 0.8
-    },
-    {
       url: '/gallery',
       changefreq: 'weekly',
       priority: 0.7
@@ -251,13 +227,9 @@ const generateSitemap = async () => {
     }
   }
 
-  // Add dynamic event pages
-  const eventPages = events.map(event => ({
-    url: `/events/${slugify(event.title)}`,
-    lastmod: event.updatedAt ? new Date(event.updatedAt).toISOString().split('T')[0] : undefined,
-    changefreq: 'weekly',
-    priority: 0.8
-  }));
+  // Event detail pages were retired: /events/:slug now redirects to /events,
+  // so events add no URLs. They are still fetched for the log line.
+  const eventPages = [];
 
   // Add dynamic artist pages (for booking platform) - only include bookable artists
   const bookableArtists = BOOKING_ENABLED

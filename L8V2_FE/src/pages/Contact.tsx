@@ -196,7 +196,7 @@ const Contact = () => {
                 <Phone className="w-6 h-6 text-l8-blue flex-shrink-0 mt-1" />
                 <div>
                   <h3 className="text-lg font-medium text-white">Telefon</h3>
-                  <p className="mt-2 text-white/80">+45 50 52 22 93 (Mikkel Mourier)</p>
+                  <p className="mt-2 text-white/80">+45 50 52 22 93</p>
                 </div>
               </div>
               <div className="flex items-start space-x-4">

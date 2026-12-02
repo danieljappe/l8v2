@@ -1,6 +1,6 @@
 import type { RegistryItemId } from './registry';
 
-export type EmbedProvider = Extract<RegistryItemId, 'google_maps' | 'spotify' | 'youtube' | 'soundcloud'>;
+export type EmbedProvider = Extract<RegistryItemId, 'spotify' | 'youtube' | 'soundcloud' | 'instagram'>;
 
 /**
  * Hosts each provider's iframe may point at. The placeholder names a provider
@@ -8,18 +8,18 @@ export type EmbedProvider = Extract<RegistryItemId, 'google_maps' | 'spotify' | 
  * consent is given.
  */
 const ALLOWED_HOSTS: Record<EmbedProvider, readonly string[]> = {
-  google_maps: ['www.google.com', 'google.com', 'maps.google.com'],
   spotify: ['open.spotify.com'],
   youtube: ['www.youtube-nocookie.com', 'youtube-nocookie.com', 'www.youtube.com', 'youtube.com'],
   soundcloud: ['w.soundcloud.com'],
+  instagram: ['www.instagram.com'],
 };
 
 /** Per-provider iframe `allow` lists, rather than trusting whatever the pasted code asked for. */
 export const IFRAME_ALLOW: Record<EmbedProvider, string | undefined> = {
-  google_maps: undefined,
   spotify: 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture',
   youtube: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
   soundcloud: 'autoplay',
+  instagram: 'clipboard-write; encrypted-media; picture-in-picture; web-share',
 };
 
 /**
@@ -40,6 +40,14 @@ export function extractIframeSrc(embedHtml: string | null | undefined): string |
  * rewritten to youtube-nocookie.com (privacy-enhanced mode). Returns null for
  * anything not on the provider's allowlist or not HTTPS.
  */
+/** Only Instagram's post/reel embed endpoint, never an arbitrary instagram.com page. */
+const INSTAGRAM_EMBED_PATH = /^\/(p|reel)\/[A-Za-z0-9_-]{5,64}\/embed\/?$/;
+
+/** Build the embed iframe src for a stored post. Returns null for a malformed shortcode. */
+export function instagramEmbedSrc(kind: 'p' | 'reel', shortcode: string): string | null {
+  return safeEmbedSrc('instagram', `https://www.instagram.com/${kind}/${encodeURIComponent(shortcode)}/embed/`);
+}
+
 export function safeEmbedSrc(provider: EmbedProvider, rawSrc: string | null): string | null {
   if (!rawSrc) return null;
   let url: URL;
@@ -49,7 +57,7 @@ export function safeEmbedSrc(provider: EmbedProvider, rawSrc: string | null): st
     return null;
   }
   if (url.protocol !== 'https:' || !ALLOWED_HOSTS[provider].includes(url.hostname)) return null;
-  if (provider === 'google_maps' && !url.pathname.startsWith('/maps')) return null;
+  if (provider === 'instagram' && !INSTAGRAM_EMBED_PATH.test(url.pathname)) return null;
   if (provider === 'youtube') url.hostname = 'www.youtube-nocookie.com';
   return url.toString();
 }

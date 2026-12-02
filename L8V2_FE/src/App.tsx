@@ -1,11 +1,9 @@
 import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import Home from './pages/Home';
 import Events from './pages/Events';
-import EventDetails from './pages/EventDetails';
 import Gallery from './pages/Gallery';
 import AboutUs from './pages/AboutUs';
 import Contact from './pages/Contact';
-import Artists from './pages/Artists';
 import BookingHome from './pages/BookingHome';
 import BookingAbout from './pages/BookingAbout';
 import BookingArtists from './pages/BookingArtists';
@@ -65,11 +63,13 @@ const AppContent = () => {
             />
             <Route path="/home" element={<Home />} />
             <Route path="/events" element={<Events />} />
-            <Route path="/events/:eventName" element={<EventDetails />} />
+            {/* Event detail pages were retired with the site simplification;
+                keep shared links working by sending them to the events page. */}
+            <Route path="/events/:eventName" element={<Navigate to="/events" replace />} />
             <Route path="/gallery" element={<Gallery />} />
             <Route path="/about" element={<AboutUs />} />
             <Route path="/contact" element={<Contact />} />
-            <Route path="/artists" element={<Artists />} />
+            <Route path="/artists" element={<Navigate to="/home" replace />} />
             <Route path="/privatlivspolitik" element={<PrivacyPolicy />} />
             {BOOKING_ENABLED && (
               <>

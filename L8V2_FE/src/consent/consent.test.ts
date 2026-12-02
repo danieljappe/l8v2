@@ -3,7 +3,8 @@ import { ALL_CONSENT, NO_CONSENT, readConsent, saveConsent, grantCategory } from
 import { startConsentEffects } from './consentEffects';
 import { GA_SCRIPT_ID, cookieDomainCandidates, deleteAnalyticsCookies } from './googleAnalytics';
 import { CONSENT_MAX_AGE_MS, CONSENT_STORAGE_KEY, CONSENT_VERSION } from './registry';
-import { extractIframeSrc, safeEmbedSrc } from './embedPolicy';
+import { extractIframeSrc, instagramEmbedSrc, safeEmbedSrc } from './embedPolicy';
+import { getRegistryItem } from './registry';
 
 const gaScript = () => document.getElementById(GA_SCRIPT_ID);
 const gaInjected = () => document.querySelector('script[src*="googletagmanager.com"]') !== null;
@@ -198,8 +199,26 @@ describe('embed policy', () => {
   it('rejects a src that is not on the provider allowlist, or not HTTPS', () => {
     expect(safeEmbedSrc('spotify', 'https://evil.example/embed')).toBeNull();
     expect(safeEmbedSrc('spotify', 'http://open.spotify.com/embed/artist/1')).toBeNull();
-    expect(safeEmbedSrc('google_maps', 'https://www.google.com/search?q=x')).toBeNull();
-    expect(safeEmbedSrc('google_maps', 'https://www.google.com/maps/embed?pb=1')).not.toBeNull();
+    expect(safeEmbedSrc('soundcloud', 'https://soundcloud.com/some-artist')).toBeNull();
+    expect(safeEmbedSrc('soundcloud', 'https://w.soundcloud.com/player/?url=x')).not.toBeNull();
+  });
+
+  it('builds Instagram embed URLs for posts and reels', () => {
+    expect(instagramEmbedSrc('p', 'C9xYz12AbCd')).toBe('https://www.instagram.com/p/C9xYz12AbCd/embed/');
+    expect(instagramEmbedSrc('reel', 'DAbc_-123')).toBe('https://www.instagram.com/reel/DAbc_-123/embed/');
+  });
+
+  it('only allows Instagram\'s embed endpoint, not other instagram.com pages', () => {
+    expect(instagramEmbedSrc('p', 'abc')).toBeNull(); // shortcode too short
+    expect(instagramEmbedSrc('p', '../../accounts/login')).toBeNull();
+    expect(safeEmbedSrc('instagram', 'https://www.instagram.com/aldrigl8/')).toBeNull();
+    expect(safeEmbedSrc('instagram', 'https://www.instagram.com/p/C9xYz12AbCd/')).toBeNull();
+    expect(safeEmbedSrc('instagram', 'https://instagram.com.evil.example/p/C9xYz12AbCd/embed/')).toBeNull();
+    expect(safeEmbedSrc('instagram', 'http://www.instagram.com/p/C9xYz12AbCd/embed/')).toBeNull();
+  });
+
+  it('lists Instagram in the cookie registry as external media', () => {
+    expect(getRegistryItem('instagram')).toMatchObject({ category: 'external_media', transfersOutsideEEA: true });
   });
 
   it('extracts the iframe src without creating live elements', () => {

@@ -1,28 +1,26 @@
-import { useQuery, useMutation as useTanstackMutation } from '@tanstack/react-query';
-import { apiService, type GalleryImage } from '../services/api';
+import { useQuery, useMutation as useTanstackMutation, type UseQueryResult } from '@tanstack/react-query';
+import { apiService, type InstagramPlacement } from '../services/api';
 
 // ─── Query key factory ────────────────────────────────────────────────────────
 // Centralised so cache invalidation is consistent across the app.
 export const queryKeys = {
   events:              ['events']                                         as const,
   eventsUpcoming:      (limit?: number) => ['events', 'upcoming', limit] as const,
-  eventsPast:          (limit?: number) => ['events', 'past', limit]     as const,
-  event:               (id: string)     => ['events', id]                as const,
   artists:             ['artists']                                        as const,
   artistsBookable:     ['artists', 'bookable']                           as const,
   artist:              (id: string)     => ['artists', id]               as const,
   venues:              ['venues']                                         as const,
   venue:               (id: string)     => ['venues', id]                as const,
   gallery:             ['gallery']                                        as const,
-  galleryByEvent:      (eventId: string, limit?: number) => ['gallery', 'byEvent', eventId, limit] as const,
   galleryImage:        (id: string)     => ['gallery', id]               as const,
   contactMessages:     ['contact']                                        as const,
   eventArtists:        ['event-artists']                                  as const,
+  instagramPosts:      (placement: InstagramPlacement, limit?: number) => ['instagram-posts', placement, limit] as const,
 };
 
 // ─── Shared adapter ───────────────────────────────────────────────────────────
 // Maps TanStack Query's shape to the { data, loading, error } the app uses.
-function adapt<T>(query: ReturnType<typeof useQuery<T>>) {
+function adapt<T>(query: UseQueryResult<T, Error>) {
   return {
     data:    query.data ?? null,
     loading: query.isPending,
@@ -47,20 +45,7 @@ export function useUpcomingEvents(limit?: number) {
   }));
 }
 
-export function usePastEvents(limit?: number) {
-  return adapt(useQuery({
-    queryKey: queryKeys.eventsPast(limit),
-    queryFn:  () => apiService.getPastEvents(limit).then(r => r.data ?? []),
-  }));
-}
 
-export function useEvent(nameOrId: string) {
-  return adapt(useQuery({
-    queryKey: queryKeys.event(nameOrId),
-    queryFn:  () => apiService.getEvent(nameOrId).then(r => r.data ?? null),
-    enabled:  Boolean(nameOrId?.trim()),
-  }));
-}
 
 // ─── Artist hooks ─────────────────────────────────────────────────────────────
 
@@ -113,16 +98,6 @@ export function useGalleryImages() {
   }));
 }
 
-// Dependent query — only fires when eventId is known.
-// TanStack Query's `enabled` flag is cleaner than a Promise.resolve([]) workaround.
-export function useGalleryImagesByEvent(eventId: string | undefined, limit?: number) {
-  const query = useQuery<GalleryImage[]>({
-    queryKey: queryKeys.galleryByEvent(eventId!, limit),
-    queryFn:  () => apiService.getGalleryImagesByEvent(eventId!, limit).then(r => r.data ?? []),
-    enabled:  Boolean(eventId),
-  });
-  return adapt(query);
-}
 
 export function useGalleryImage(id: string) {
   return adapt(useQuery({
@@ -132,13 +107,16 @@ export function useGalleryImage(id: string) {
   }));
 }
 
-// ─── Stats hook ───────────────────────────────────────────────────────────────
+// ─── Instagram hooks ──────────────────────────────────────────────────────────
 
-export function useStats() {
+/** Public: published posts for one placement, in admin-chosen order. */
+export function useInstagramPosts(placement: InstagramPlacement, limit?: number) {
   return adapt(useQuery({
-    queryKey: ['stats'],
-    queryFn:  () => apiService.getStats().then(r => r.data ?? null),
-    staleTime: 30 * 60 * 1000, // stats rarely change — cache for 30 minutes
+    queryKey: queryKeys.instagramPosts(placement, limit),
+    queryFn:  () => apiService.getInstagramPosts(placement, limit).then(r => {
+      if (r.error) throw new Error(r.error);
+      return r.data ?? [];
+    }),
   }));
 }
 
@@ -152,13 +130,6 @@ export function useUsers() {
   }));
 }
 
-/** Public: the narrow team projection used by the About page. */
-export function useTeamMembers() {
-  return adapt(useQuery({
-    queryKey: ['team-members'],
-    queryFn:  () => apiService.getTeamMembers().then(r => r.data ?? []),
-  }));
-}
 
 // ─── Other hooks ──────────────────────────────────────────────────────────────
 
@@ -214,10 +185,6 @@ export function useCreateArtist() {
 
 export function useCreateVenue() {
   return useMutation(apiService.createVenue);
-}
-
-export function useCreateGalleryImage() {
-  return useMutation(apiService.createGalleryImage);
 }
 
 export function useCreateEventArtist() {

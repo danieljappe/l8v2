@@ -13,7 +13,7 @@
  * (new vendor, new purpose, longer duration). Every stored choice made under an
  * older version is treated as absent, so the visitor is asked again.
  */
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2;
 
 /** Re-prompt after 12 months, per Datatilsynet's guidance on consent lifetime. */
 export const CONSENT_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
@@ -38,10 +38,10 @@ export type RegistryItemId =
   | 'consent_choice'
   | 'admin_auth_token'
   | 'google_analytics'
-  | 'google_maps'
   | 'spotify'
   | 'youtube'
-  | 'soundcloud';
+  | 'soundcloud'
+  | 'instagram';
 
 export interface RegistryItem {
   id: RegistryItemId;
@@ -77,7 +77,7 @@ export const CONSENT_CATEGORIES: readonly ConsentCategory[] = [
     id: 'external_media',
     title: 'Eksternt indhold',
     description:
-      'Kort fra Google Maps og musik/video fra Spotify, YouTube og SoundCloud. Udbyderne sætter egne cookies og modtager bl.a. din IP-adresse, når indholdet vises.',
+      'Opslag fra Instagram og musik/video fra Spotify, YouTube og SoundCloud. Udbyderne sætter egne cookies og modtager bl.a. din IP-adresse, når indholdet vises.',
     required: false,
   },
 ];
@@ -123,22 +123,10 @@ export const CONSENT_REGISTRY: readonly RegistryItem[] = [
 
   // ── external_media ─────────────────────────────────────────────────────────
   {
-    id: 'google_maps',
-    category: 'external_media',
-    provider: 'Google Ireland Ltd. (Google Maps)',
-    purpose: 'Viser kort over spillestedet på eventsider.',
-    storageType: 'cookie',
-    setBy: 'third_party',
-    names: ['Fastsat af Google'],
-    duration: 'Fastsat af Google',
-    transfersOutsideEEA: true,
-    privacyPolicyUrl: 'https://policies.google.com/privacy',
-  },
-  {
     id: 'spotify',
     category: 'external_media',
     provider: 'Spotify AB',
-    purpose: 'Afspiller kunstneres musik på kunstnersider.',
+    purpose: 'Afspiller kunstneres musik, når du åbner en kunstner fra line-uppet på forsiden.',
     storageType: 'cookie',
     setBy: 'third_party',
     names: ['Fastsat af Spotify'],
@@ -150,7 +138,7 @@ export const CONSENT_REGISTRY: readonly RegistryItem[] = [
     id: 'youtube',
     category: 'external_media',
     provider: 'Google Ireland Ltd. (YouTube, udvidet privatlivstilstand)',
-    purpose: 'Afspiller kunstneres videoer på kunstnersider.',
+    purpose: 'Afspiller kunstneres videoer, når du åbner en kunstner fra line-uppet på forsiden.',
     storageType: 'cookie',
     setBy: 'third_party',
     names: ['Fastsat af YouTube'],
@@ -162,13 +150,25 @@ export const CONSENT_REGISTRY: readonly RegistryItem[] = [
     id: 'soundcloud',
     category: 'external_media',
     provider: 'SoundCloud Global Limited & Co. KG',
-    purpose: 'Afspiller kunstneres musik på kunstnersider.',
+    purpose: 'Afspiller kunstneres musik, når du åbner en kunstner fra line-uppet på forsiden.',
     storageType: 'cookie',
     setBy: 'third_party',
     names: ['Fastsat af SoundCloud'],
     duration: 'Fastsat af SoundCloud',
     transfersOutsideEEA: true,
     privacyPolicyUrl: 'https://soundcloud.com/pages/privacy',
+  },
+  {
+    id: 'instagram',
+    category: 'external_media',
+    provider: 'Meta Platforms Ireland Ltd. (Instagram)',
+    purpose: 'Viser vores Instagram-opslag på siderne Begivenheder og Om os.',
+    storageType: 'cookie',
+    setBy: 'third_party',
+    names: ['Fastsat af Instagram'],
+    duration: 'Fastsat af Instagram',
+    transfersOutsideEEA: true,
+    privacyPolicyUrl: 'https://privacycenter.instagram.com/policy',
   },
 ];
 
@@ -182,10 +182,10 @@ export function itemsInCategory(category: ConsentCategoryId): RegistryItem[] {
   return CONSENT_REGISTRY.filter((i) => i.category === category);
 }
 
-/** Short provider name for placeholders, e.g. "Google Maps" rather than the legal entity. */
-export const EMBED_DISPLAY_NAMES: Record<'google_maps' | 'spotify' | 'youtube' | 'soundcloud', string> = {
-  google_maps: 'Google Maps',
+/** Short provider name for placeholders, e.g. "YouTube" rather than the legal entity. */
+export const EMBED_DISPLAY_NAMES: Record<'spotify' | 'youtube' | 'soundcloud' | 'instagram', string> = {
   spotify: 'Spotify',
   youtube: 'YouTube',
   soundcloud: 'SoundCloud',
+  instagram: 'Instagram',
 };

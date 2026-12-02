@@ -21,7 +21,6 @@ const publicRoutes = [
   { path: '/gallery', landsOn: '/gallery', name: 'Gallery' },
   { path: '/about', landsOn: '/about', name: 'About' },
   { path: '/contact', landsOn: '/contact', name: 'Contact' },
-  { path: '/artists', landsOn: '/artists', name: 'Artists' },
 ];
 
 for (const { path, landsOn, name } of publicRoutes) {
@@ -44,17 +43,53 @@ test('booking links redirect to /home while the Booking flag is off', async ({ p
   await expect(page.locator('body')).not.toContainText('Something went wrong');
 });
 
-// ─── Home page — stats section renders numeric values ────────────────────────
+// ─── Retired routes — redirect instead of 404 ────────────────────────────────
+//
+// The artists page and event detail pages were removed in the site
+// simplification. Old and indexed links must land on a live page.
 
-test.describe('Home page — stats section (EQ)', () => {
-  test('renders at least one numeric count in the stats/showcase area', async ({ page }) => {
+test('/artists redirects to /home', async ({ page }) => {
+  await page.goto('/artists');
+  await expect(page).toHaveURL(/\/home$/);
+});
+
+test('an old event detail link redirects to /events', async ({ page }) => {
+  await page.goto('/events/some-old-event-slug');
+  await expect(page).toHaveURL(/\/events$/);
+  await expect(page.getByRole('heading', { name: 'Kommende events' })).toBeVisible();
+});
+
+test('the header has no link to the artists page', async ({ page }) => {
+  await page.goto('/home');
+  await expect(page.locator('header a[href="/artists"]')).toHaveCount(0);
+});
+
+// ─── Home page — simplified content ──────────────────────────────────────────
+
+test.describe('Home page — simplified content', () => {
+  test('shows the "L8 siden 2023" badge and no booking slide or stats', async ({ page }) => {
     // Navigate to /home (not /) to bypass the PlatformChoice screen shown at root
     await page.goto('/home');
-    // The stats section shows counts such as eventCount, venueCount, etc.
-    // Hard-coded values like 1000, 24, 4 are always present regardless of DB state.
-    // The Counter components render inside <div>s; look for any digit in the page body.
-    await expect(page.locator('body')).toContainText(/\d+/, { timeout: 5000 });
+    await expect(page.getByText('L8 siden 2023')).toBeVisible();
+    await expect(page.getByText('Events Platform')).toHaveCount(0);
+    await expect(page.getByText(/Næste Artist/i)).toHaveCount(0);
+    await expect(page.getByText(/Events Afholdt|Bookbare Kunstnere|Team Medlemmer/i)).toHaveCount(0);
   });
+});
+
+// ─── About and Contact — removed sections ────────────────────────────────────
+
+test('About page has no stats or team section', async ({ page }) => {
+  await page.goto('/about');
+  await expect(page.getByRole('heading', { name: 'Om Os' })).toBeVisible();
+  await expect(page.getByText(/Holdet bag/i)).toHaveCount(0);
+  await expect(page.getByText(/Team Medlemmer|Glade gæster|Års Erfaring/i)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /@aldrigl8/ })).toHaveAttribute('href', /instagram\.com\/aldrigl8/);
+});
+
+test('Contact page shows the phone number without a personal name', async ({ page }) => {
+  await page.goto('/contact');
+  await expect(page.getByText('+45 50 52 22 93', { exact: true })).toBeVisible();
 });
 
 // ─── /login renders the login form ───────────────────────────────────────────

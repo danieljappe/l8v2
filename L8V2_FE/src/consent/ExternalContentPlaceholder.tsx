@@ -7,13 +7,16 @@ interface Props {
   provider: EmbedProvider;
   height: number;
   className?: string;
+  /** Plain link to the content on the provider's own site; following it is the visitor's choice. */
+  fallbackHref?: string;
+  fallbackLabel?: string;
 }
 
 /**
  * Stands in for a third-party iframe until `external_media` is granted. Makes
  * no request to the provider: no thumbnail, no preconnect, nothing.
  */
-const ExternalContentPlaceholder: React.FC<Props> = ({ provider, height, className = '' }) => {
+const ExternalContentPlaceholder: React.FC<Props> = ({ provider, height, className = '', fallbackHref, fallbackLabel }) => {
   const name = EMBED_DISPLAY_NAMES[provider];
   return (
     <div
@@ -42,6 +45,16 @@ const ExternalContentPlaceholder: React.FC<Props> = ({ provider, height, classNa
           Cookie-indstillinger
         </button>
       </div>
+      {fallbackHref && (
+        <a
+          href={fallbackHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm text-white/70 underline hover:text-white"
+        >
+          {fallbackLabel ?? `Åbn på ${name}`}
+        </a>
+      )}
     </div>
   );
 };
