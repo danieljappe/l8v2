@@ -39,7 +39,6 @@ export default function UsersList({ currentUser }: UsersListProps) {
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<ViewMode>('grid');
   const [q, setQ] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
   const [editing, setEditing] = useState<User | null | 'new'>(null);
   const [confirmDel, setConfirmDel] = useState<User | null>(null);
 
@@ -54,12 +53,6 @@ export default function UsersList({ currentUser }: UsersListProps) {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  const roles = useMemo(() => {
-    const s = new Set<string>();
-    users.forEach(u => u.role && s.add(u.role));
-    return [...s].sort((a, b) => a.localeCompare(b));
-  }, [users]);
-
   const filtered = useMemo(() => {
     let list = users;
     if (q.trim()) {
@@ -67,19 +60,13 @@ export default function UsersList({ currentUser }: UsersListProps) {
       list = list.filter(u =>
         (u.firstName || '').toLowerCase().includes(lq) ||
         (u.lastName || '').toLowerCase().includes(lq) ||
-        u.email.toLowerCase().includes(lq) ||
-        (u.phoneNumber || '').toLowerCase().includes(lq)
+        u.email.toLowerCase().includes(lq)
       );
     }
-    if (roleFilter !== 'all') list = list.filter(u => u.role === roleFilter);
     return [...list].sort((a, b) => displayName(a).localeCompare(displayName(b)));
-  }, [users, q, roleFilter]);
+  }, [users, q]);
 
-  const counts = useMemo(() => {
-    const out: Record<string, number> = { all: users.length };
-    roles.forEach(r => { out[r] = users.filter(u => u.role === r).length; });
-    return out;
-  }, [users, roles]);
+  const counts = { all: users.length };
 
   async function handleSave(data: Partial<User> & { password?: string }) {
     if (editing === 'new') {
@@ -115,8 +102,7 @@ export default function UsersList({ currentUser }: UsersListProps) {
           <div>
             <h2>Users</h2>
             <div className="a-topbar-sub">
-              {counts.all} team member{counts.all !== 1 ? 's' : ''}
-              {roles.map(r => ` · ${counts[r] || 0} ${r}`).join('')}
+              {counts.all} admin login{counts.all !== 1 ? 's' : ''}. Everyone listed here can sign in to this admin.
             </div>
           </div>
           <div className="a-topbar-actions">
@@ -130,16 +116,8 @@ export default function UsersList({ currentUser }: UsersListProps) {
         <div className="a-toolbar">
           <div className="a-search">
             <svg className="a-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><circle cx={11} cy={11} r={7}/><path d="m20 20-3.5-3.5"/></svg>
-            <input placeholder="Search name, email, phone…" value={q} onChange={e => setQ(e.target.value)} />
+            <input placeholder="Search name or email…" value={q} onChange={e => setQ(e.target.value)} />
           </div>
-          <button className={`a-chip${roleFilter === 'all' ? ' is-on' : ''}`} onClick={() => setRoleFilter('all')}>
-            All <span className="ct">{counts.all}</span>
-          </button>
-          {roles.map(r => (
-            <button key={r} className={`a-chip${roleFilter === r ? ' is-on' : ''}`} onClick={() => setRoleFilter(r)}>
-              {r[0].toUpperCase() + r.slice(1)} <span className="ct">{counts[r] || 0}</span>
-            </button>
-          ))}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>View</span>
             <div className="a-viewswitch">
@@ -174,10 +152,11 @@ export default function UsersList({ currentUser }: UsersListProps) {
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <h3 className="a-user-name">{displayName(u)}</h3>
-                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 3 }}>
-                        <span className={`a-pill a-pill-${u.role || 'viewer'}`}>{u.role || 'viewer'}</span>
-                        {isYou && <span className="a-you-badge">You</span>}
-                      </div>
+                      {isYou && (
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 3 }}>
+                          <span className="a-you-badge">You</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div className="a-user-info">
@@ -185,18 +164,6 @@ export default function UsersList({ currentUser }: UsersListProps) {
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><path d="m22 6-10 7L2 6"/></svg>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.email}</span>
                     </div>
-                    {u.phoneNumber && (
-                      <div className="line">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.58 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                        {u.phoneNumber}
-                      </div>
-                    )}
-                    {u.address && (
-                      <div className="line">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s-7-7.5-7-13a7 7 0 1 1 14 0c0 5.5-7 13-7 13Z"/><circle cx={12} cy={9} r={2.5}/></svg>
-                        {u.address}
-                      </div>
-                    )}
                   </div>
                   <div className="a-user-foot">
                     <span>Since {fmtDate(u.createdAt)}</span>
@@ -221,7 +188,6 @@ export default function UsersList({ currentUser }: UsersListProps) {
                 <tr>
                   <th style={{ paddingLeft: 70 }}>User</th>
                   <th>Email</th>
-                  <th>Role</th>
                   <th>Joined</th>
                   <th className="a-actions" />
                 </tr>
@@ -245,7 +211,6 @@ export default function UsersList({ currentUser }: UsersListProps) {
                         </div>
                       </td>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--ink-2)' }}>{u.email}</td>
-                      <td><span className={`a-pill a-pill-${u.role || 'viewer'}`}>{u.role || 'viewer'}</span></td>
                       <td style={{ fontSize: 12, color: 'var(--ink-3)' }}>{fmtDate(u.createdAt)}</td>
                       <td className="a-actions">
                         <button className="a-btn a-btn-ghost a-btn-icon" onClick={() => setEditing(u)}><IcEdit /></button>
@@ -295,7 +260,7 @@ export default function UsersList({ currentUser }: UsersListProps) {
               </div>
               <div className="a-form-body">
                 <p style={{ margin: 0, color: 'var(--ink-2)' }}>
-                  Remove <strong style={{ color: 'var(--ink)' }}>{displayName(confirmDel)}</strong> from the team.
+                  Remove <strong style={{ color: 'var(--ink)' }}>{displayName(confirmDel)}</strong>. They can no longer sign in to the admin.
                   They'll lose access immediately.
                 </p>
               </div>
@@ -324,7 +289,7 @@ function UserDrawerForm({ user, onSave, onClose, onDelete }: {
   onDelete?: () => void;
 }) {
   const [form, setForm] = useState({
-    firstName: '', lastName: '', email: '', phoneNumber: '', address: '', role: 'viewer', imageUrl: '', password: '',
+    firstName: '', lastName: '', email: '', imageUrl: '', password: '',
   });
 
   useEffect(() => {
@@ -333,14 +298,11 @@ function UserDrawerForm({ user, onSave, onClose, onDelete }: {
         firstName: user.firstName || '',
         lastName: user.lastName || '',
         email: user.email,
-        phoneNumber: user.phoneNumber || '',
-        address: user.address || '',
-        role: user.role || 'viewer',
         imageUrl: user.imageUrl || '',
         password: '',
       });
     } else {
-      setForm({ firstName: '', lastName: '', email: '', phoneNumber: '', address: '', role: 'viewer', imageUrl: '', password: '' });
+      setForm({ firstName: '', lastName: '', email: '', imageUrl: '', password: '' });
     }
   }, [user]);
 
@@ -360,7 +322,7 @@ function UserDrawerForm({ user, onSave, onClose, onDelete }: {
         <div className="a-form-head-l">
           <div>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--ink-3)', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 4 }}>
-              {user ? 'Team member' : 'Invite'}
+              {user ? 'User' : 'Invite'}
             </div>
             <h3>{user ? [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email : 'New user'}</h3>
           </div>
@@ -386,26 +348,10 @@ function UserDrawerForm({ user, onSave, onClose, onDelete }: {
             <label>Email <span className="req">*</span></label>
             <input className="a-input" required type="email" value={form.email} onChange={e => set('email', e.target.value)} placeholder="jane@example.com" />
           </div>
-          <div className="a-field">
-            <label>Phone</label>
-            <input className="a-input" type="tel" value={form.phoneNumber} onChange={e => set('phoneNumber', e.target.value)} placeholder="+45 …" />
-          </div>
-          <div className="a-field">
-            <label>Role</label>
-            <select className="a-select" value={form.role} onChange={e => set('role', e.target.value)}>
-              <option value="admin">Admin</option>
-              <option value="manager">Manager</option>
-              <option value="editor">Editor</option>
-              <option value="viewer">Viewer</option>
-            </select>
-          </div>
           <div className="a-field full">
-            <label>Address</label>
-            <input className="a-input" value={form.address} onChange={e => set('address', e.target.value)} placeholder="Street, city" />
-          </div>
-          <div className="a-field full">
-            <label>Image URL</label>
+            <label>Avatar image URL</label>
             <input className="a-input" value={form.imageUrl} onChange={e => set('imageUrl', e.target.value)} placeholder="https://…" />
+            <span className="hint">Shown next to the name in the admin sidebar.</span>
           </div>
           {!user && (
             <div className="a-field full">

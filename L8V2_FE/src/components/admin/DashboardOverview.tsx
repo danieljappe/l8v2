@@ -148,7 +148,7 @@ export default function DashboardOverview({ events, artists, venues, gallery, me
           {[
             { label: 'Gallery published', num: publishedGallery, total: gallery.length, desc: 'photos live' },
             { label: 'Venues', num: venues.length, total: venues.length, desc: 'configured' },
-            { label: 'Artists bookable', num: artists.filter(a => a.isBookable).length, total: artists.length, desc: 'of ' + artists.length + ' on roster' },
+            { label: 'Hidden events', num: events.filter(e => e.isActive === false).length, total: events.length, desc: 'drafts, not on the site' },
           ].map(({ label, num, desc }) => (
             <div key={label} style={{
               background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 'var(--r-md)',

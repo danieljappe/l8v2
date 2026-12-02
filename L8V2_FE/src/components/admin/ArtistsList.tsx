@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import type { Artist } from '../../types/admin';
 import ArtistFormModal, { emptyArtistDraft } from './ArtistFormModal';
+import { BOOKING_ENABLED } from '../../config/features';
 
 interface ArtistsListProps {
   artists: Artist[];
@@ -95,7 +96,9 @@ export default function ArtistsList({ artists, onAddArtist, onUpdateArtist, onDe
           <div>
             <h2>Artists</h2>
             <div className="a-topbar-sub">
-              {counts.all} on roster · {counts.bookable} bookable · {counts['off-roster']} off-roster
+              {BOOKING_ENABLED
+                ? `${counts.all} on roster · ${counts.bookable} bookable · ${counts['off-roster']} off-roster`
+                : `${counts.all} artist${counts.all !== 1 ? 's' : ''}`}
             </div>
           </div>
           <div className="a-topbar-actions">
@@ -113,14 +116,14 @@ export default function ArtistsList({ artists, onAddArtist, onUpdateArtist, onDe
             </svg>
             <input placeholder="Search artists, genre, bio…" value={q} onChange={e => setQ(e.target.value)} />
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          {BOOKING_ENABLED && <div style={{ display: 'flex', gap: 6 }}>
             {(['all', 'bookable', 'off-roster'] as const).map(s => (
               <button key={s} className={`a-chip${bookFilter === s ? ' is-on' : ''}`} onClick={() => setBookFilter(s)}>
                 {s === 'all' ? 'All' : s[0].toUpperCase() + s.slice(1)}
                 <span className="ct">{counts[s]}</span>
               </button>
             ))}
-          </div>
+          </div>}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>View</span>
             <div className="a-viewswitch">
@@ -153,10 +156,12 @@ export default function ArtistsList({ artists, onAddArtist, onUpdateArtist, onDe
                 <div key={a.id} className="a-art-card" onClick={() => setEditing(a)}>
                   <div className="a-art-photo" style={{ '--photo-bg': bg } as React.CSSProperties}>
                     {a.imageUrl ? <img src={a.imageUrl} alt={a.name} /> : mono}
-                    <div className={`book-badge${a.isBookable ? '' : ' off'}`}>
-                      <span className="dot" />
-                      {a.isBookable ? 'Bookable' : 'Off-roster'}
-                    </div>
+                    {BOOKING_ENABLED && (
+                      <div className={`book-badge${a.isBookable ? '' : ' off'}`}>
+                        <span className="dot" />
+                        {a.isBookable ? 'Bookable' : 'Off-roster'}
+                      </div>
+                    )}
                   </div>
                   <div className="a-art-body">
                     <h3 className="a-art-name">{a.name}</h3>
@@ -164,10 +169,12 @@ export default function ArtistsList({ artists, onAddArtist, onUpdateArtist, onDe
                     {a.bio && <p style={{ fontSize: 12.5, color: 'var(--ink-2)', lineHeight: 1.5, margin: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{a.bio}</p>}
                   </div>
                   <div className="a-art-foot">
-                    <span className="stat">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><rect x={3} y={5} width={18} height={16} rx={2}/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-                      {a.isBookable ? 'Available' : 'Not bookable'}
-                    </span>
+                    {BOOKING_ENABLED ? (
+                      <span className="stat">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><rect x={3} y={5} width={18} height={16} rx={2}/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                        {a.isBookable ? 'Available' : 'Not bookable'}
+                      </span>
+                    ) : <span />}
                     <div style={{ display: 'flex', gap: 3 }} onClick={e => e.stopPropagation()}>
                       <button className="a-btn a-btn-ghost a-btn-icon a-btn-sm" onClick={() => setEditing(a)}><IcEdit /></button>
                       <button className="a-btn a-btn-ghost a-btn-icon a-btn-sm a-btn-danger" onClick={() => setConfirmDel(a)}><IcTrash /></button>
@@ -194,14 +201,16 @@ export default function ArtistsList({ artists, onAddArtist, onUpdateArtist, onDe
                     <p className="a-art-row-name">{a.name}</p>
                     <div className="a-art-row-meta">
                       {a.genre && <span>{a.genre}</span>}
-                      <span className={`a-pill ${a.isBookable ? 'a-pill-upcoming' : 'a-pill-draft'}`}>
-                        {a.isBookable ? 'Bookable' : 'Off-roster'}
-                      </span>
+                      {BOOKING_ENABLED && (
+                        <span className={`a-pill ${a.isBookable ? 'a-pill-upcoming' : 'a-pill-draft'}`}>
+                          {a.isBookable ? 'Bookable' : 'Off-roster'}
+                        </span>
+                      )}
                     </div>
                     {a.bio && <p className="a-art-row-bio">{a.bio}</p>}
                   </div>
                   <div className="a-art-row-stats">
-                    {a.bookingUser && (
+                    {BOOKING_ENABLED && a.bookingUser && (
                       <span className="stat">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"><circle cx={12} cy={8} r={4}/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
                         <span>Manager:</span> <span className="num">{[a.bookingUser.firstName, a.bookingUser.lastName].filter(Boolean).join(' ') || a.bookingUser.email}</span>
@@ -228,8 +237,8 @@ export default function ArtistsList({ artists, onAddArtist, onUpdateArtist, onDe
                     Artist {sort.col === 'name' && <span>{sort.dir === 'asc' ? '↑' : '↓'}</span>}
                   </th>
                   <th onClick={() => handleSort('genre')}>Genre</th>
-                  <th onClick={() => handleSort('bookable')}>Status</th>
-                  <th>Manager</th>
+                  {BOOKING_ENABLED && <th onClick={() => handleSort('bookable')}>Status</th>}
+                  {BOOKING_ENABLED && <th>Manager</th>}
                   <th className="a-actions" />
                 </tr>
               </thead>
@@ -248,10 +257,12 @@ export default function ArtistsList({ artists, onAddArtist, onUpdateArtist, onDe
                         </div>
                       </td>
                       <td style={{ color: 'var(--ink-2)', fontSize: 13 }}>{a.genre || '—'}</td>
-                      <td><span className={`a-pill ${a.isBookable ? 'a-pill-upcoming' : 'a-pill-draft'}`}>{a.isBookable ? 'Bookable' : 'Off-roster'}</span></td>
-                      <td style={{ fontSize: 13, color: 'var(--ink-2)' }}>
-                        {a.bookingUser ? [a.bookingUser.firstName, a.bookingUser.lastName].filter(Boolean).join(' ') || a.bookingUser.email : '—'}
-                      </td>
+                      {BOOKING_ENABLED && <td><span className={`a-pill ${a.isBookable ? 'a-pill-upcoming' : 'a-pill-draft'}`}>{a.isBookable ? 'Bookable' : 'Off-roster'}</span></td>}
+                      {BOOKING_ENABLED && (
+                        <td style={{ fontSize: 13, color: 'var(--ink-2)' }}>
+                          {a.bookingUser ? [a.bookingUser.firstName, a.bookingUser.lastName].filter(Boolean).join(' ') || a.bookingUser.email : '—'}
+                        </td>
+                      )}
                       <td className="a-actions" onClick={e => e.stopPropagation()}>
                         <button className="a-btn a-btn-ghost a-btn-icon" onClick={() => setEditing(a)}><IcEdit /></button>
                         <button className="a-btn a-btn-ghost a-btn-icon a-btn-danger" onClick={() => setConfirmDel(a)}><IcTrash /></button>
