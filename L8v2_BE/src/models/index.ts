@@ -8,3 +8,4 @@ export * from './ContactMessage';
 export * from './AuditLog';
 export * from './BillettoEventData';
 export * from './ConsentRecord';
+export * from './InstagramPost';

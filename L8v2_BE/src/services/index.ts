@@ -9,3 +9,4 @@ export * from './StatsService';
 export * from './AuditLogService';
 export * from './TimelineService';
 export * from './ConsentService';
+export * from './InstagramPostService';
